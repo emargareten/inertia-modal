@@ -334,7 +334,7 @@ return Inertia::modal('Users/Show')
     ->baseRoute('users.index');
 ```
 
-The modal is a prop of the page behind it, so Inertia names its props `modal.props.*`, for example in partial reloads. `modalData()` gives you that name:
+The modal is a prop of the page behind it, so Inertia names its props `modal.props.*`, for example in partial reloads. `modalData()` is a shortcut that returns that name, so `modalData('stats')` is the same as writing `'modal.props.stats'`:
 
 ```javascript
 import { modalData } from 'inertia-modal'
