@@ -2,7 +2,91 @@
 
 All notable changes to `inertia-modal` will be documented in this file.
 
-## v3.0.0 - Unreleased
+## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v3.5.0...HEAD)
+
+This release makes a modal behave like a part of the page behind it, while it keeps its own URL.
+
+### Security
+
+- Fixed a data leak with SSR, where the page of one visitor could include the modal of another visitor, with its props. All versions up to and including v3.5.0 are affected when the server renders pages with SSR.
+- Fixed the page behind a modal skipping the global middleware of the application. The browser tells the server which page is behind the modal, so a user could have a modal render a page that only global middleware protects. A page that the browser chose now goes through all global middleware, like any other request. The base URL of a modal, which the application chose, only goes through the global middleware that cleans up the input.
+
+### Breaking Changes
+
+- Requires `@inertiajs/vue3` ^3.0.1.
+- The page behind a modal now keeps its scroll position and state when a modal opens, and when closing the modal leads back to that page. It used to scroll to the top and be mounted again. The page still receives fresh props when the modal closes, but values copied from the props once, such as `ref(props.users)`, and `onMounted()` hooks are no longer renewed. Use `computed()` or `watch()` for these, or pass `redirect({ preserveState: () => false })` to mount the page again.
+- Closing a modal through `redirect()` now drops it from the browser history, so the back button no longer opens it again. The page the modal was opened from is loaded and the browser steps back to its history entry. Pass `replace: false` to keep the modal in the history. Passing `replace: true` as a workaround is no longer needed. In browsers without the [Navigation API](https://developer.mozilla.org/en-US/docs/Web/API/Navigation_API), the modal stays in the history like before.
+- The `preserveScroll` and `preserveState` options of a visit are now functions instead of `false` in Inertia's `before` and `start` events, unless the visit sets something other than `false`.
+- The page behind a modal that is opened directly, or that uses `refreshBackdrop()`, only gets the query string of its own URL. It used to get the query parameters of the modal as well. The props of the modal still use the request of the modal.
+- The server no longer renders modals with SSR. They open in the browser.
+- The TypeScript definitions now apply to every import of the package, which may reveal type errors that went unnoticed.
+- Reorganized the protected methods of the `Modal` class, and its `render()` method now declares that it returns a `Symfony\Component\HttpFoundation\Response`. This only affects applications that extend it.
+
+### Changed
+
+- Visits from a page without an open modal now send the URL of that page in the `X-Inertia-Modal-Redirect` header, so closing a modal does not depend on the `Referrer-Policy` of the application anymore.
+- A modal that closes to the page behind it now closes to that page as it is on the screen. When props of the page were loaded with other data while the modal was open, such as a filter, closing visits the page with that data, which also takes the place of the history entry the modal was opened from. Modals that use `forceBase()` or close to a previous modal keep their close URL.
+
+### Added
+
+- Support for returning to the previous modal when closing a modal that was opened from it, by adding the `X-Inertia-Modal-Return` header to the link or visit. Without the header, closing still goes to the page beneath both modals.
+- Support for a modal that has another modal as its base URL.
+- Support for loading props of the page behind a modal while the modal is open, such as deferred props, infinite scroll and `router.reload({ only: ['users'] })`.
+
+### Fixed
+
+- Fixed the previous flash data firing again on partial modal reloads, such as `only: ['modal.props.item']`. The current flash is now only kept while loading deferred props, like in Inertia itself.
+- Fixed props of the page behind a modal that use `Inertia::merge()` being duplicated or lost by partial visits that open or reload a modal.
+- Fixed modal headers being written to the `headers` object passed to a link or visit, which could leave an outdated close URL on later visits that reuse the object.
+- Fixed empty objects, such as `errors`, turning into empty arrays in modal responses.
+- Fixed modals that are opened directly, or that refresh their backdrop, getting the URL of the page behind them or ignoring the URL resolver when the application uses a custom one.
+- Fixed reloads and polling without `only` clearing the form of an open modal.
+- Fixed partial visits that lead to another modal, such as closing a modal with `except`, giving the other modal the key of the modal on the screen. That modal could keep the state of the previous one, or stay hidden until the visit finished.
+- Fixed prefetched modals opening over the page they were prefetched on, instead of the current page.
+- Fixed modals opening again when a response arrives while they close, or when going back to a page after closing with `only` or `except`.
+- Fixed modals disappearing when closing them is cancelled or fails.
+- Fixed `<InfiniteScroll>` skipping items after closing a modal with `preserveState: true`.
+- Fixed modals that can never be closed, because another modal uses them with `forceBase()`.
+- Fixed close URLs with unencoded characters, such as Hebrew or Chinese, making every visit from a modal fail.
+- Fixed opening a modal directly on a route without a session.
+- Fixed modal props that read the route of the request, such as `fn () => request()->route('user')` or `Route::currentRouteName()`, getting the route of the page behind a directly opened modal.
+- Fixed session changes and flashed data getting lost, and cookies being encrypted twice, when a modal is opened directly.
+- Fixed the page behind a directly opened modal getting empty strings instead of `null` for empty query parameters, and the request of the modal from the `Request` facade. The current route of the `Route` facade is also the one of the modal again afterwards.
+- Fixed `exclude_shared_props` ignoring props that are shared in dot notation, such as `auth.user` when excluding `auth`.
+- Fixed a memory leak with SSR, where the server kept every application it rendered.
+
+## v3.5.0 - 2026-09-15
+
+### Fixed
+
+- Fixed deferred props being requested over and over after a partial reload while a modal is open.
+
+## v3.4.0 - 2026-07-06
+
+### Fixed
+
+- Fixed encrypted cookies not being readable for the page behind a modal that is opened directly.
+- Fixed the page behind a modal that is opened directly getting the `modal` query parameter.
+
+## v3.3.0 - 2026-06-30
+
+### Fixed
+
+- Fixed modals that are opened directly getting the URL of the page behind them.
+
+## v3.2.0 - 2026-05-29
+
+### Added
+
+- Support for setting the page behind a modal by its controller action, with `baseAction()`.
+
+## v3.1.0 - 2026-05-27
+
+### Fixed
+
+- Fixed validation errors of a form in a modal getting lost.
+
+## v3.0.0 - 2026-05-25
 
 This release modernizes `inertia-modal` for Inertia Laravel v3 and makes the package a thinner adapter around Inertia's native request, response, prop-resolution, and client merge behavior.
 
