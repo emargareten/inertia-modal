@@ -4,6 +4,10 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v4.1.0...HEAD)
 
+### Added
+
+- `assertModal()` for tests, which asserts that a response shows a modal, optionally with its component and base URL, such as `$this->get('/users/1')->assertModal('Users/Show', '/users')`.
+
 ## [v4.1.0](https://github.com/emargareten/inertia-modal/compare/v4.0.0...v4.1.0) - 2026-12-21
 
 ### Added
