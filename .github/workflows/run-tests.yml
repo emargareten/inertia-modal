@@ -90,7 +90,7 @@ jobs:
         run: |
           range=$(node -p "require('./package.json').peerDependencies['@inertiajs/vue3']")
           version=$([ "${{ matrix.inertia }}" = lowest ] && echo "${range#^}" || echo "$range")
-          npm install --no-save "@inertiajs/vue3@$version"
+          npm install --no-save "@inertiajs/vue3@$version" "@inertiajs/react@$version"
           echo "Inertia $(node -p "require('./node_modules/@inertiajs/core/package.json').version")"
 
       - name: Execute tests

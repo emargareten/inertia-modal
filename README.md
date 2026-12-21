@@ -8,7 +8,7 @@
 Inertia Modal is a Laravel package that lets you implement backend-driven modal dialogs for Inertia apps. A modal feels like a part of the page it opens over, while it has its own route and URL: you can link to it, share it and open it directly.
 
 > [!NOTE]
-> This package supports Laravel 11+, PHP 8.2+, Inertia v3 and Vue 3 only.
+> This package supports Laravel 11+, PHP 8.2+ and Inertia v3, with Vue 3 or React 19. The examples use Vue; see [React](#react) for what differs.
 
 Upgrading from v3? Version 4 changes how modals open and close, so please read the [breaking changes](CHANGELOG.md) first.
 
@@ -24,6 +24,12 @@ Install the frontend peer dependencies in your application if they are not alrea
 
 ```bash
 npm install @inertiajs/vue3 vue
+```
+
+Or, for React:
+
+```bash
+npm install @inertiajs/react react react-dom
 ```
 
 Optionally, add an alias for the frontend code. The examples below use it. Without the alias, import from `vendor/emargareten/inertia-modal` instead.
@@ -48,7 +54,8 @@ If you use TypeScript, add the alias to your `tsconfig.json` as well:
 {
   "compilerOptions": {
     "paths": {
-      "inertia-modal": ["./vendor/emargareten/inertia-modal"]
+      "inertia-modal": ["./vendor/emargareten/inertia-modal"],
+      "inertia-modal/*": ["./vendor/emargareten/inertia-modal/*"]
     }
   }
 }
@@ -97,6 +104,65 @@ import { Modal } from 'inertia-modal'
 
 > [!NOTE]
 > Ensure that the layout is [persistent](https://inertiajs.com/layouts#persistent-layouts) throughout the entire application. If you have multiple layouts, use nested layouts with a base layout that renders the modal.
+
+### React
+
+Import from `inertia-modal/react`, which has the same features. Set up modals with `setupModal()` in the `setup` callback, with the same component resolver you use to render Inertia pages and the first page:
+
+```jsx
+import { createInertiaApp } from '@inertiajs/react'
+import { createRoot } from 'react-dom/client'
+import { setupModal } from 'inertia-modal/react'
+import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers'
+
+const pages = import.meta.glob('./Pages/**/*.jsx')
+const resolve = (name) => resolvePageComponent(`./Pages/${name}.jsx`, pages)
+
+createInertiaApp({
+  resolve,
+  setup({ el, App, props }) {
+    setupModal({ resolve, page: props.initialPage })
+    createRoot(el).render(<App {...props} />)
+  },
+})
+```
+
+Put `<Modal />` in a persistent layout, as with Vue. Modals render inside Inertia's app there, where `usePage()` and Inertia's components work:
+
+```jsx
+import { Modal } from 'inertia-modal/react'
+
+export default function Layout({ children }) {
+  return (
+    <main>
+      {children}
+      <Modal />
+    </main>
+  )
+}
+
+// in a page
+Index.layout = (page) => <Layout>{page}</Layout>
+```
+
+`useModal()` returns `show` and `props` as plain values instead of refs:
+
+```jsx
+import { Dialog, DialogPanel, Transition } from '@headlessui/react'
+import { useModal } from 'inertia-modal/react'
+
+export default function ModalDialog({ children }) {
+  const { show, close, redirect } = useModal()
+
+  return (
+    <Transition appear show={show} afterLeave={() => redirect()}>
+      <Dialog className="relative z-10" onClose={close}>
+        <DialogPanel className="mx-auto max-w-lg rounded-2xl bg-white p-6">{children}</DialogPanel>
+      </Dialog>
+    </Transition>
+  )
+}
+```
 
 ## Usage
 

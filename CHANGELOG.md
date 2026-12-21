@@ -4,6 +4,10 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v4.2.0...HEAD)
 
+### Added
+
+- React support: `setupModal()`, `<Modal>`, `useModal()` and `modalData()` from `inertia-modal/react`, with the same features as the Vue plugin.
+
 ## [v4.2.0](https://github.com/emargareten/inertia-modal/compare/v4.1.0...v4.2.0) - 2026-12-21
 
 ### Added
