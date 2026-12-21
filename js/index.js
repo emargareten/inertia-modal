@@ -1,4 +1,4 @@
-export { modal } from './plugin.js'
-export { Modal } from './Modal.js'
-export { modalData } from './modalData.js'
-export { useModal } from './useModal.js'
+export { modalData } from './core/modalData.js'
+export { Modal } from './vue/Modal.js'
+export { modal } from './vue/plugin.js'
+export { useModal } from './vue/useModal.js'

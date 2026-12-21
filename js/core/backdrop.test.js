@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import './testing/browser.js'
+import '../testing/browser.js'
 import { applyBackdrop, backdropURL, closeURL } from './backdrop.js'
 
 const pageWithModal = (overrides = {}) => ({

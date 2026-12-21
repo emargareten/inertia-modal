@@ -1,5 +1,3 @@
-import { router } from '@inertiajs/vue3'
-
 let visits = []
 
 /**
@@ -16,7 +14,7 @@ export const rememberPrefetched = ({ response, visit }) => {
  * Drop the prefetched modals when the page changes. They include the page they open
  * over, and would bring back its old props.
  */
-export const flushModals = () => {
+export const flushModals = (router) => {
   for (const visit of visits) {
     router.flush(visit.url.href, visit)
   }

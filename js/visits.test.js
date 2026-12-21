@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { after, beforeEach, describe, test } from 'node:test'
 import { UNANSWERED, origin, server, settle, tab } from './testing/browser.js'
+import { createApp } from './testing/renderer.js'
 
 // Runs the package inside a real Inertia app, where only the browser and the server
 // are faked. These look for a browser while they load, so they come after the fake one.
 const { createInertiaApp, router } = await import('@inertiajs/vue3')
-const { createRenderer, h } = await import('vue')
+const { h } = await import('vue')
 const { modal, useModal } = await import('./index.js')
 
 const home = `${origin}/`
@@ -72,20 +73,6 @@ const component = {
     return () => null
   },
 }
-
-// Renders nothing, since the tests only look at the state of the app.
-const { createApp } = createRenderer({
-  createElement: () => ({}),
-  createText: () => ({}),
-  createComment: () => ({}),
-  insert() {},
-  remove() {},
-  setText() {},
-  setElementText() {},
-  patchProp() {},
-  parentNode: () => null,
-  nextSibling: () => null,
-})
 
 await createInertiaApp({
   page: listPage(),
@@ -831,7 +818,7 @@ test('modals in the history are remembered after a page refresh', async () => {
   await visit(item)
   await visit(task)
 
-  const { dropModal } = await import('./modalHistory.js?refreshed')
+  const { dropModal } = await import('./core/modalHistory.js?refreshed')
   const { onSuccess } = dropModal(list, {})
 
   window.history.replaceState(tab.state, '', list)
