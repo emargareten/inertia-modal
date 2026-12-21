@@ -9,6 +9,12 @@ export const modal: Plugin<[ModalPluginOptions]>
 
 export const Modal: Component
 
+/**
+ * Get the path of a modal prop, or of several, for partial visits and Inertia's components.
+ */
+export function modalData(name: string): string
+export function modalData(names: string[]): string[]
+
 export function useModal(): {
     show: Ref<boolean>
     vnode: Ref<VNode | false | undefined>

@@ -225,7 +225,7 @@ The modal stays open when the validation fails. A redirect to the page behind th
 A modal is mounted again when its form redirects back to it, so it disappears without animating out. To keep it mounted, only load its props:
 
 ```javascript
-form.put(`/users/${props.user.id}`, { only: ['modal.props'], onSuccess: close })
+form.put(`/users/${props.user.id}`, { only: ['modal.props'], onSuccess: close }) // all props of the modal
 ```
 
 This leaves out your shared props, so add the ones that the response needs, such as your own flash messages. Data from `Inertia::flash()` and validation errors are always included.
@@ -334,10 +334,22 @@ return Inertia::modal('Users/Show')
     ->baseRoute('users.index');
 ```
 
-Use the `modal.props.*` path for partial reloads:
+The modal is a prop of the page behind it, so Inertia names its props `modal.props.*`, for example in partial reloads. `modalData()` gives you that name:
 
 ```javascript
-router.reload({ only: ['modal.props.stats'] })
+import { modalData } from 'inertia-modal'
+
+router.reload({ only: [modalData('stats')] }) // only: ['modal.props.stats']
+form.put(url, { only: [modalData('user'), 'flash'] })
+```
+
+The same goes for the `data` of Inertia's components, which also accepts a list of props:
+
+```vue
+<Deferred :data="modalData(['stats', 'history'])">
+  <template #fallback>Loading…</template>
+  <Stats :stats="stats" :history="history" />
+</Deferred>
 ```
 
 A modal keeps its state when it is reloaded, such as the input of a form.

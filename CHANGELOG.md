@@ -4,6 +4,10 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v4.0.0...HEAD)
 
+### Added
+
+- `modalData()`, which gives the name of a modal prop for partial visits and Inertia's components, such as `router.reload({ only: [modalData('stats')] })` for `modal.props.stats`.
+
 ## [v4.0.0](https://github.com/emargareten/inertia-modal/compare/v3.5.0...v4.0.0) - 2026-12-21
 
 This release makes a modal behave like a part of the page behind it, while it keeps its own URL.
