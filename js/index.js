@@ -1,3 +1,3 @@
-export { plugin as modal } from './plugin'
-export { useModal } from './useModal'
-export { Modal } from './modal'
+export { modal } from './plugin.js'
+export { Modal } from './Modal.js'
+export { useModal } from './useModal.js'

@@ -1,17 +1,15 @@
-import { ref } from 'vue'
+let resolver
 
-const resolveCallback = ref()
+export const setResolver = (callback) => {
+  resolver = callback
+}
 
-export default {
-  setResolveCallback: (callback) => {
-    resolveCallback.value = callback
-  },
-  resolve: (name) => resolveCallback.value(name),
-  resolveComponent: (name) => {
-    if (!resolveCallback.value) {
-      throw new Error('Inertia Modal requires a component resolver. Pass a resolve callback when installing the modal plugin.')
-    }
+export const resolveComponent = async (name) => {
+  if (!resolver) {
+    throw new Error('Inertia Modal requires a component resolver. Pass a resolve callback when installing the modal plugin.')
+  }
 
-    return Promise.resolve(resolveCallback.value(name)).then((module) => module.default || module)
-  },
+  const module = await resolver(name)
+
+  return module.default || module
 }
