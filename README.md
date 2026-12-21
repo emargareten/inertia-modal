@@ -362,6 +362,33 @@ Responses of modals include your shared props. To leave out expensive ones that 
 php artisan vendor:publish --provider="Emargareten\InertiaModal\InertiaModalServiceProvider"
 ```
 
+### Testing modals
+
+`assertModal()` asserts that a response shows a modal, and optionally which component:
+
+```php
+$this->get(route('users.show', $user))
+    ->assertModal('Users/Show');
+```
+
+To check the base URL as well, pass the URL given to `baseRoute()`, `baseAction()` or `baseURL()` as the second argument, or just its path. The request has to open the modal URL directly, as below: the response to a modal opened from a page, with the `X-Inertia` header, doesn't include the base URL.
+
+```php
+$this->get(route('users.show', $user))
+    ->assertModal('Users/Show', route('users.index'));
+```
+
+The props of the modal are under `modal.props`, for Inertia's own assertions:
+
+```php
+use Inertia\Testing\AssertableInertia;
+
+$this->get(route('users.show', $user))
+    ->assertModal('Users/Show')
+    ->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('modal.props.user.id', $user->id));
+```
+
 ## Testing
 
 ```bash
