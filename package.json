@@ -18,13 +18,19 @@
     "types": "./index.d.ts",
     "files": [
         "dist",
-        "index.d.ts"
+        "index.d.ts",
+        "react.js",
+        "react.d.ts"
     ],
     "module": "./dist/inertia-modal.js",
     "exports": {
         ".": {
             "types": "./index.d.ts",
             "import": "./dist/inertia-modal.js"
+        },
+        "./react": {
+            "types": "./react.d.ts",
+            "import": "./dist/react.js"
         }
     },
     "repository": {
@@ -32,10 +38,32 @@
         "url": "https://github.com/emargareten/inertia-modal.git"
     },
     "peerDependencies": {
+        "@inertiajs/react": "^3.0.1",
         "@inertiajs/vue3": "^3.0.1",
+        "react": "^19.0.0",
         "vue": "^3.2.45"
     },
+    "peerDependenciesMeta": {
+        "@inertiajs/react": {
+            "optional": true
+        },
+        "@inertiajs/vue3": {
+            "optional": true
+        },
+        "react": {
+            "optional": true
+        },
+        "vue": {
+            "optional": true
+        }
+    },
     "devDependencies": {
-        "rollup": "^4.29.2"
+        "@inertiajs/react": "^3.0.1",
+        "@inertiajs/vue3": "^3.0.1",
+        "happy-dom": "^20.14.6",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+        "rollup": "^4.29.2",
+        "vue": "^3.2.45"
     }
 }
