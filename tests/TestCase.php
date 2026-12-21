@@ -36,6 +36,12 @@ class TestCase extends Orchestra
                 Route::get('posts-with-middleware', [PostController::class, 'index'])
                     ->middleware(BaseMiddleware::class)
                     ->name('posts.middleware');
+                Route::get('posts-with-url-resolver', [PostController::class, 'index'])
+                    ->middleware(UrlResolverMiddleware::class)
+                    ->name('posts.url-resolver');
+                Route::get('posts/{post}/url-resolver', [PostController::class, 'urlResolver'])
+                    ->middleware(UrlResolverMiddleware::class)
+                    ->name('posts.show.url-resolver');
                 Route::get('posts/{post}/cookies', [PostController::class, 'cookies'])
                     ->middleware(EncryptCookies::class)
                     ->name('posts.show.cookies');

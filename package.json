@@ -20,7 +20,6 @@
         "dist",
         "index.d.ts"
     ],
-    "source": "./js/index.js",
     "module": "./dist/inertia-modal.js",
     "exports": {
         ".": {
@@ -33,7 +32,7 @@
         "url": "https://github.com/emargareten/inertia-modal.git"
     },
     "peerDependencies": {
-        "@inertiajs/vue3": "^3.0.0",
+        "@inertiajs/vue3": "^3.0.1",
         "vue": "^3.2.45"
     },
     "devDependencies": {

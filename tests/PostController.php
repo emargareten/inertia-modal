@@ -35,6 +35,13 @@ class PostController
         return Inertia::modal('Posts/Show', ['post' => $post])->baseRoute('posts.middleware');
     }
 
+    public function urlResolver(Post $post)
+    {
+        return Inertia::modal('Posts/Show', ['post' => $post])
+            ->baseRoute('posts.url-resolver')
+            ->refreshBackdrop(request()->has('refresh'));
+    }
+
     public function cookies(Post $post)
     {
         return Inertia::modal('Posts/Show', ['post' => $post])->baseRoute('posts.cookie-backdrop');

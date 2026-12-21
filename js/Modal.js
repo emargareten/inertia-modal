@@ -1,5 +1,5 @@
 import { defineComponent } from 'vue'
-import { useModal } from './useModal'
+import { useModal } from './useModal.js'
 
 export const Modal = defineComponent({
   setup() {

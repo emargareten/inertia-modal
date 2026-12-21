@@ -2,9 +2,9 @@
 
 return [
     /*
-     * The shared props that should be excluded from the modal response (when
-     * not forcing refresh). This is useful for data that is used in the
-     * backdrop only and could be stale when the modal is open.
+     * Shared props to leave out of modal responses, unless the modal refreshes its
+     * backdrop. This is useful for expensive data that only the page behind the
+     * modal needs.
      */
     'exclude_shared_props' => [
         // 'auth',
