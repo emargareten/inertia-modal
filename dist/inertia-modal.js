@@ -1,21 +1,16 @@
-import { router, usePage, http } from '@inertiajs/vue3';
-import { toRaw, watch, computed, ref, defineAsyncComponent, h, nextTick, defineComponent } from 'vue';
+import { computed, ref, watch, defineAsyncComponent, h, nextTick, defineComponent, toRaw } from 'vue';
+import { usePage, router, http } from '@inertiajs/vue3';
 
-let resolver;
+const path = (name) => `modal.props.${name}`;
 
-const setResolver = (callback) => {
-  resolver = callback;
-};
-
-const resolveComponent = async (name) => {
-  if (!resolver) {
-    throw new Error('Inertia Modal requires a component resolver. Pass a resolve callback when installing the modal plugin.')
-  }
-
-  const module = await resolver(name);
-
-  return module.default || module
-};
+/**
+ * Get the path of a modal prop, or of several, as Inertia names them in partial visits and
+ * in the `data` of its components, since the modal is a prop of the page behind it.
+ *
+ * @example router.reload({ only: [modalData('stats')] })
+ * @example <Deferred :data="modalData(['stats', 'history'])">
+ */
+const modalData = (names) => Array.isArray(names) ? names.map(path) : path(names);
 
 const comparable = (url) => {
   const { origin, pathname, searchParams } = new URL(url, window.location.href);
@@ -85,8 +80,8 @@ const valueAt = (props, path) => path.split('.').reduce((value, key) => value?.[
  * opens, so take them from the ones that the page had at first.
  */
 const missingDeferredProps = (page) => {
-  const groups = Object.entries(toRaw(page.initialDeferredProps ?? page.deferredProps) ?? {})
-    .map(([group, paths]) => [group, paths.filter((path) => valueAt(toRaw(page.props), path) === undefined
+  const groups = Object.entries(page.initialDeferredProps ?? page.deferredProps ?? {})
+    .map(([group, paths]) => [group, paths.filter((path) => valueAt(page.props, path) === undefined
       && !page.rescuedProps?.includes(path))])
     .filter(([, paths]) => paths.length > 0);
 
@@ -171,7 +166,7 @@ const closeURL = ({ redirectURL, backdropURL: onScreen, openedOver, forceBase })
  */
 const applyBackdrop = (currentPage, response, reloadedURL) => {
   const { modal } = response.props;
-  const currentModal = toRaw(currentPage.props.modal);
+  const currentModal = currentPage.props.modal;
   const opensOtherModal = isOtherModal(currentModal, modal);
 
   // The props of another modal replace those of the current one.
@@ -200,7 +195,7 @@ const applyBackdrop = (currentPage, response, reloadedURL) => {
   // Inertia merges a partial response into the page on the screen by itself, except
   // for the shared props, which may be excluded from the responses of modals.
   if (!modal?.key) {
-    response.sharedProps = mergeMetadata(toRaw(currentPage.sharedProps), response.sharedProps);
+    response.sharedProps = mergeMetadata(currentPage.sharedProps, response.sharedProps);
 
     // Going to another URL cancels the requests for deferred props of the page, which the
     // response of a modal that opens with only some of its props does not bring back.
@@ -212,13 +207,13 @@ const applyBackdrop = (currentPage, response, reloadedURL) => {
   }
 
   const currentMetadata = (key) => {
-    const metadata = key === 'deferredProps' ? missingDeferredProps(currentPage) : toRaw(currentPage[key]);
+    const metadata = key === 'deferredProps' ? missingDeferredProps(currentPage) : currentPage[key];
 
     return replacesModal ? withoutModalPaths(metadata) : metadata
   };
 
   response.component = currentPage.component;
-  response.props = { ...toRaw(currentPage.props), ...response.props };
+  response.props = { ...currentPage.props, ...response.props };
 
   for (const key of PAGE_METADATA) {
     response[key] = mergeMetadata(currentMetadata(key), response[key]);
@@ -233,26 +228,6 @@ const applyBackdrop = (currentPage, response, reloadedURL) => {
   }
 
   return response
-};
-
-/**
- * Closing a modal loads the page beneath it from scratch. Have `<InfiniteScroll>` start
- * over as well, or it would continue after the pages it had loaded before. The same goes
- * for what it remembers for when the user comes back to the history entry.
- */
-const restartInfiniteScroll = (currentPage, nextPage) => {
-  for (const [name, scrollProp] of Object.entries(nextPage.scrollProps ?? {})) {
-    // A partial response leaves out what it did not load again.
-    if (scrollProp === toRaw(currentPage.scrollProps?.[name])) {
-      continue
-    }
-
-    nextPage.scrollProps[name] = { ...scrollProp, reset: true };
-    nextPage.rememberedState = Object.fromEntries(
-      Object.entries(nextPage.rememberedState ?? {}).filter(([key]) =>
-        key !== `inertia:infinite-scroll-data:${name}` && key !== `inertia:infinite-scroll-elements:${name}`),
-    );
-  }
 };
 
 const CLOSE_HEADER = 'X-Inertia-Modal-Close';
@@ -332,7 +307,8 @@ const reloadsModal = (visit, currentURL) => visit.async
  */
 const modalHeaders = (visit, page, currentURL) => {
   const headers = { ...visit.headers };
-  const modal = page.props?.modal;
+  // There is no page yet when the app prefetches a page before it mounts.
+  const modal = page?.props?.modal;
   const [locationURL] = currentURL.split('#');
 
   if (!modal?.redirectURL) {
@@ -537,6 +513,202 @@ const dropModal = (url, options, openedFrom = url) => {
   }
 };
 
+/**
+ * Decide when the modal of the page shows, apart from how a framework renders it. The
+ * framework calls `update()` whenever the modal of the page changes.
+ *
+ * - `router`: Inertia's router, as the adapter of the framework exports it.
+ * - `modal()`: the modal of the page.
+ * - `render(modal)`: render the modal, or nothing for `null`.
+ * - `show(visible)`: show or hide the modal that is rendered, such as with a transition.
+ * - `afterRender(callback)`: run the callback once the framework rendered the modal.
+ */
+const createModalController = ({ router, modal, render, show, afterRender }) => {
+  let closedKey;
+
+  const isClosed = () => closedKey !== undefined && closedKey === modal()?.key;
+
+  const close = () => {
+    closedKey = modal()?.key;
+    show(false);
+  };
+
+  const update = () => {
+    const current = modal();
+
+    if (!current?.component) {
+      return close()
+    }
+
+    // A response may still change the props of a modal that is closing.
+    if (isClosed()) {
+      return
+    }
+
+    closedKey = undefined;
+    render(current);
+    afterRender(() => show(Boolean(modal()) && !isClosed()));
+  };
+
+  /**
+   * Open a modal again that could not be closed, if it is still there.
+   */
+  const reopen = (key) => {
+    if (modal()?.key === key) {
+      closedKey = undefined;
+      update();
+    }
+  };
+
+  /**
+   * Run the callback after the visit that interrupted another one.
+   */
+  const afterInterruption = (callback) => {
+    const stopListening = router.on('finish', ({ detail: { visit } }) => {
+      // Async visits, such as polling, do not interrupt others.
+      if (!visit.async && !visit.interrupted) {
+        stopListening();
+        callback();
+      }
+    });
+  };
+
+  /**
+   * Visit the close URL of the modal, or the page behind it when that was loaded with other
+   * data while the modal was open, and drop the modal from the browser history,
+   * so that going back does not open it again. Pass `replace: false` to keep it.
+   *
+   * The modal stays open when the visit is cancelled, and opens again when it fails.
+   *
+   * @param {import('@inertiajs/core').VisitOptions} options
+   */
+  const redirect = (options = {}) => {
+    const current = modal();
+    const { key, redirectURL } = current ?? {};
+    const url = current && closeURL(current);
+
+    if (!url) {
+      return render(null)
+    }
+
+    let before;
+    const stopListening = router.on('before', (event) => {
+      before = event;
+    });
+
+    router.visit(url, dropModal(url, {
+      ...options,
+      headers: { ...options.headers, [CLOSE_HEADER]: 'true' },
+      onFinish: (visit) => {
+        visit.interrupted ? afterInterruption(() => reopen(key)) : reopen(key);
+
+        return options.onFinish?.(visit)
+      },
+    }, redirectURL));
+
+    stopListening();
+
+    // Inertia fires no event when the `onBefore` callback cancels the visit.
+    if (!before || before.defaultPrevented) {
+      return reopen(key)
+    }
+
+    closedKey = key;
+    render(null);
+  };
+
+  return { update, close, redirect }
+};
+
+let resolver;
+
+const setResolver = (callback) => {
+  resolver = callback;
+};
+
+const resolveComponent = async (name) => {
+  if (!resolver) {
+    throw new Error('Inertia Modal requires a component resolver. Pass a resolve callback when installing the modal plugin.')
+  }
+
+  const module = await resolver(name);
+
+  return module.default || module
+};
+
+const page = usePage();
+const modal$1 = computed(() => page.props?.modal);
+const props = computed(() => modal$1.value?.props);
+
+const show = ref(false);
+const vnode = ref();
+
+let componentName;
+let component;
+
+const controller = createModalController({
+  router,
+  modal: () => modal$1.value,
+  render: (current) => {
+    if (!current) {
+      vnode.value = false;
+
+      return
+    }
+
+    const name = current.component;
+
+    if (name !== componentName) {
+      componentName = name;
+      component = defineAsyncComponent(() => resolveComponent(name));
+    }
+
+    vnode.value = h(component, { ...current.props, key: current.key });
+  },
+  show: (visible) => {
+    show.value = visible;
+  },
+  afterRender: nextTick,
+});
+
+// A server renders pages of many users, who must not see each other's modals. These are
+// only shown in the browser.
+if (typeof window !== 'undefined') {
+  // Two levels deep covers the modal and its props, which are passed to the component.
+  // The component itself reacts to changes within a prop.
+  watch(modal$1, () => controller.update(), { deep: 2, immediate: true });
+}
+
+const useModal = () => ({ show, vnode, close: controller.close, redirect: controller.redirect, props });
+
+const Modal = defineComponent({
+  setup() {
+    const { vnode } = useModal();
+
+    return () => vnode.value
+  },
+});
+
+/**
+ * Closing a modal loads the page beneath it from scratch. Have `<InfiniteScroll>` start
+ * over as well, or it would continue after the pages it had loaded before. The same goes
+ * for what it remembers for when the user comes back to the history entry.
+ */
+const restartInfiniteScroll = (currentPage, nextPage) => {
+  for (const [name, scrollProp] of Object.entries(nextPage.scrollProps ?? {})) {
+    // A partial response leaves out what it did not load again.
+    if (scrollProp === currentPage.scrollProps?.[name]) {
+      continue
+    }
+
+    nextPage.scrollProps[name] = { ...scrollProp, reset: true };
+    nextPage.rememberedState = Object.fromEntries(
+      Object.entries(nextPage.rememberedState ?? {}).filter(([key]) =>
+        key !== `inertia:infinite-scroll-data:${name}` && key !== `inertia:infinite-scroll-elements:${name}`),
+    );
+  }
+};
+
 let visits = [];
 
 /**
@@ -553,7 +725,7 @@ const rememberPrefetched = ({ response, visit }) => {
  * Drop the prefetched modals when the page changes. They include the page they open
  * over, and would bring back its old props.
  */
-const flushModals = () => {
+const flushModals = (router) => {
   for (const visit of visits) {
     router.flush(visit.url.href, visit);
   }
@@ -565,8 +737,7 @@ const flushModals = () => {
  * Whether the page behind the modal stays on the screen, because a modal opens
  * over it or because the modal closes and leads back to it.
  */
-const keepsCurrentPage = (page) => {
-  const current = usePage();
+const keepsCurrentPage = (page, current) => {
   const { modal } = page.props;
 
   // A modal only has a backdrop URL when it is shown over the page on the screen.
@@ -574,7 +745,7 @@ const keepsCurrentPage = (page) => {
     return Boolean(modal.backdropURL)
   }
 
-  return Boolean(current.props.modal)
+  return Boolean(current?.props.modal)
     && page.component === current.component
     && isSameURL(page.url, backdropURL(current))
 };
@@ -582,15 +753,17 @@ const keepsCurrentPage = (page) => {
 /**
  * Keep the scroll position and state of the page behind a modal when a visit opens
  * or closes the modal. Other options than Inertia's default are left alone.
+ *
+ * `currentPage()` gives the page on the screen.
  */
-const preserveByDefault = (visit) => {
+const preserveByDefault = (visit, currentPage) => {
   if (visit.preserveScroll === false) {
-    visit.preserveScroll = keepsCurrentPage;
+    visit.preserveScroll = (page) => keepsCurrentPage(page, currentPage());
   }
 
   if (visit.preserveState === false) {
     visit.preserveState = (page) => {
-      const preserve = keepsCurrentPage(page);
+      const preserve = keepsCurrentPage(page, currentPage());
 
       // Inertia already carried the remembered state over, since it only checks
       // whether this option is set at that point.
@@ -607,26 +780,30 @@ const parse = (data) => typeof data === 'string' ? JSON.parse(data) : data;
 
 /**
  * Hook into Inertia's visits, so that a modal opens over the page on the screen and
- * closes back to it.
+ * closes back to it. The framework adapter passes:
+ *
+ * - `router` and `http`: Inertia's router and HTTP client, as the adapter exports them.
+ * - `page()`: the whole page on the screen, without the reactivity of the framework, or
+ *   nothing before the app mounts.
+ * - `onModalChange(callback)`: call back when the modal of the page changes, also on a
+ *   visit that replaces the history entry, for which Inertia fires no event.
  */
-const followVisits = (app) => {
-  const page = usePage();
-  const track = () => trackEntry(Boolean(page.props?.modal?.component));
+const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
+  const track = () => trackEntry(Boolean(currentPage()?.props.modal?.component));
 
   router.on('before', ({ detail: { visit } }) => {
-    visit.headers = modalHeaders(visit, page, window.location.href);
+    visit.headers = modalHeaders(visit, currentPage(), window.location.href);
 
-    preserveByDefault(visit);
+    preserveByDefault(visit, currentPage);
   });
 
   http.onResponse((response) => {
-    // `usePage()` only has a part of the page data.
-    const currentPage = app.config.globalProperties.$page;
+    const page = currentPage();
 
     if ('x-inertia-modal' in response.headers) {
-      response.data = applyBackdrop(currentPage, parse(response.data), response.headers['x-inertia-modal-backdrop']);
+      response.data = applyBackdrop(page, parse(response.data), response.headers['x-inertia-modal-backdrop']);
       response.headers['x-inertia'] = 'true';
-    } else if ('x-inertia' in response.headers && currentPage?.props.modal) {
+    } else if ('x-inertia' in response.headers && page?.props.modal) {
       response.data = parse(response.data);
       response.data.props.modal ??= leaveOutModal(response.data.url);
     }
@@ -635,6 +812,7 @@ const followVisits = (app) => {
   });
 
   router.on('beforeUpdate', ({ detail: { page: nextPage } }) => {
+    const page = currentPage();
     const newModal = takeNewModal(nextPage.props.modal);
 
     if (newModal) {
@@ -649,7 +827,7 @@ const followVisits = (app) => {
       const staysOpen = nextPage.url === page.url && !isSameURL(leftOutAt, page.url)
         && nextPage.component === page.component;
 
-      nextPage.props.modal = staysOpen ? toRaw(page.props.modal) : null;
+      nextPage.props.modal = staysOpen ? page.props.modal : null;
     }
 
     if (page.props.modal && !nextPage.props.modal) {
@@ -666,19 +844,21 @@ const followVisits = (app) => {
   // Inertia fires no event when a visit replaces a history entry, while the modal
   // does not change when a reload of its backdrop adds one.
   router.on('navigate', track);
-  watch(() => page.props?.modal, track);
+  onModalChange(track);
 
   router.on('navigate', forgetNewModals);
 
   // Prefetched modals include the page they open over, so they are outdated once that page
   // changes, also by a response with validation errors, which Inertia counts as no success.
   router.on('prefetched', ({ detail }) => rememberPrefetched(detail));
-  router.on('beforeUpdate', flushModals);
-  router.on('navigate', flushModals);
-  router.on('clientVisit', flushModals);
+  const flush = () => flushModals(router);
+
+  router.on('beforeUpdate', flush);
+  router.on('navigate', flush);
+  router.on('clientVisit', flush);
 };
 
-const modal$1 = {
+const modal = {
   install(app, { resolve } = {}) {
     if (typeof resolve !== 'function') {
       throw new Error('Inertia Modal requires a resolve option when installing the plugin.')
@@ -687,149 +867,20 @@ const modal$1 = {
     setResolver(resolve);
 
     // A server installs the plugin for every page it renders, but never visits one.
-    if (typeof window !== 'undefined') {
-      followVisits(app);
+    if (typeof window === 'undefined') {
+      return
     }
+
+    const page = usePage();
+
+    followVisits({
+      router,
+      http,
+      // `usePage()` only has a part of the page data.
+      page: () => toRaw(app.config.globalProperties.$page),
+      onModalChange: (callback) => watch(() => page.props?.modal, callback),
+    });
   },
 };
 
-const page = usePage();
-const modal = computed(() => page.props?.modal);
-const props = computed(() => modal.value?.props);
-
-const show = ref(false);
-const vnode = ref();
-
-let componentName;
-let component;
-let closedKey;
-
-const isClosed = () => closedKey !== undefined && closedKey === modal.value?.key;
-
-const close = () => {
-  closedKey = modal.value?.key;
-  show.value = false;
-};
-
-const showModal = () => {
-  const name = modal.value?.component;
-
-  if (!name) {
-    return close()
-  }
-
-  // A response may still change the props of a modal that is closing.
-  if (isClosed()) {
-    return
-  }
-
-  closedKey = undefined;
-
-  if (name !== componentName) {
-    componentName = name;
-    component = defineAsyncComponent(() => resolveComponent(name));
-  }
-
-  vnode.value = h(component, { ...props.value, key: modal.value.key });
-
-  nextTick(() => (show.value = Boolean(modal.value) && !isClosed()));
-};
-
-/**
- * Open a modal again that could not be closed, if it is still there.
- */
-const reopen = (key) => {
-  if (modal.value?.key === key) {
-    closedKey = undefined;
-    showModal();
-  }
-};
-
-/**
- * Run the callback after the visit that interrupted another one.
- */
-const afterInterruption = (callback) => {
-  const stopListening = router.on('finish', ({ detail: { visit } }) => {
-    // Async visits, such as polling, do not interrupt others.
-    if (!visit.async && !visit.interrupted) {
-      stopListening();
-      callback();
-    }
-  });
-};
-
-// A server renders pages of many users, who must not see each other's modals. These are
-// only shown in the browser.
-if (typeof window !== 'undefined') {
-  // Two levels deep covers the modal and its props, which are passed to the component.
-  // The component itself reacts to changes within a prop.
-  watch(modal, showModal, { deep: 2, immediate: true });
-}
-
-/**
- * Visit the close URL of the modal, or the page behind it when that was loaded with other
- * data while the modal was open, and drop the modal from the browser history,
- * so that going back does not open it again. Pass `replace: false` to keep it.
- *
- * The modal stays open when the visit is cancelled, and opens again when it fails.
- *
- * @param {import('@inertiajs/core').VisitOptions} options
- */
-const redirect = (options = {}) => {
-  const { key, redirectURL } = modal.value ?? {};
-  const url = modal.value && closeURL(modal.value);
-
-  if (!url) {
-    vnode.value = false;
-
-    return
-  }
-
-  let before;
-  const stopListening = router.on('before', (event) => {
-    before = event;
-  });
-
-  router.visit(url, dropModal(url, {
-    ...options,
-    headers: { ...options.headers, [CLOSE_HEADER]: 'true' },
-    onFinish: (visit) => {
-      visit.interrupted ? afterInterruption(() => reopen(key)) : reopen(key);
-
-      return options.onFinish?.(visit)
-    },
-  }, redirectURL));
-
-  stopListening();
-
-  // Inertia fires no event when the `onBefore` callback cancels the visit.
-  if (!before || before.defaultPrevented) {
-    return reopen(key)
-  }
-
-  closedKey = key;
-  vnode.value = false;
-};
-
-const useModal = () => ({ show, vnode, close, redirect, props });
-
-const Modal = defineComponent({
-  setup() {
-    const { vnode } = useModal();
-
-    return () => vnode.value
-  },
-});
-
-const path = (name) => `modal.props.${name}`;
-
-/**
- * Get the path of a modal prop, or of several, as Inertia names them in partial visits and
- * in the `data` of its components, since the modal is a prop of the page behind it.
- *
- * @example router.reload({ only: [modalData('stats')] })
- * @example <Deferred :data="modalData(['stats', 'history'])">
- */
-const modalData = (names) => Array.isArray(names) ? names.map(path) : path(names);
-
-export { Modal, modal$1 as modal, modalData, useModal };
+export { Modal, modal, modalData, useModal };

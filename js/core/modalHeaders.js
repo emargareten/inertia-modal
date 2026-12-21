@@ -77,7 +77,8 @@ const reloadsModal = (visit, currentURL) => visit.async
  */
 export const modalHeaders = (visit, page, currentURL) => {
   const headers = { ...visit.headers }
-  const modal = page.props?.modal
+  // There is no page yet when the app prefetches a page before it mounts.
+  const modal = page?.props?.modal
   const [locationURL] = currentURL.split('#')
 
   if (!modal?.redirectURL) {

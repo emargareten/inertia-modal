@@ -1,4 +1,3 @@
-import { toRaw } from 'vue'
 import { isSameURL } from './url.js'
 
 // What Inertia remembers about the props of a page.
@@ -56,8 +55,8 @@ const valueAt = (props, path) => path.split('.').reduce((value, key) => value?.[
  * opens, so take them from the ones that the page had at first.
  */
 const missingDeferredProps = (page) => {
-  const groups = Object.entries(toRaw(page.initialDeferredProps ?? page.deferredProps) ?? {})
-    .map(([group, paths]) => [group, paths.filter((path) => valueAt(toRaw(page.props), path) === undefined
+  const groups = Object.entries(page.initialDeferredProps ?? page.deferredProps ?? {})
+    .map(([group, paths]) => [group, paths.filter((path) => valueAt(page.props, path) === undefined
       && !page.rescuedProps?.includes(path))])
     .filter(([, paths]) => paths.length > 0)
 
@@ -142,7 +141,7 @@ export const closeURL = ({ redirectURL, backdropURL: onScreen, openedOver, force
  */
 export const applyBackdrop = (currentPage, response, reloadedURL) => {
   const { modal } = response.props
-  const currentModal = toRaw(currentPage.props.modal)
+  const currentModal = currentPage.props.modal
   const opensOtherModal = isOtherModal(currentModal, modal)
 
   // The props of another modal replace those of the current one.
@@ -171,7 +170,7 @@ export const applyBackdrop = (currentPage, response, reloadedURL) => {
   // Inertia merges a partial response into the page on the screen by itself, except
   // for the shared props, which may be excluded from the responses of modals.
   if (!modal?.key) {
-    response.sharedProps = mergeMetadata(toRaw(currentPage.sharedProps), response.sharedProps)
+    response.sharedProps = mergeMetadata(currentPage.sharedProps, response.sharedProps)
 
     // Going to another URL cancels the requests for deferred props of the page, which the
     // response of a modal that opens with only some of its props does not bring back.
@@ -183,13 +182,13 @@ export const applyBackdrop = (currentPage, response, reloadedURL) => {
   }
 
   const currentMetadata = (key) => {
-    const metadata = key === 'deferredProps' ? missingDeferredProps(currentPage) : toRaw(currentPage[key])
+    const metadata = key === 'deferredProps' ? missingDeferredProps(currentPage) : currentPage[key]
 
     return replacesModal ? withoutModalPaths(metadata) : metadata
   }
 
   response.component = currentPage.component
-  response.props = { ...toRaw(currentPage.props), ...response.props }
+  response.props = { ...currentPage.props, ...response.props }
 
   for (const key of PAGE_METADATA) {
     response[key] = mergeMetadata(currentMetadata(key), response[key])

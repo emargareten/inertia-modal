@@ -1,5 +1,3 @@
-import { http, router, usePage } from '@inertiajs/vue3'
-import { toRaw, watch } from 'vue'
 import { applyBackdrop, backdropURL, forgetNewModals, leaveOutModal, leftOutBy, takeNewModal } from './backdrop.js'
 import { restartInfiniteScroll } from './infiniteScroll.js'
 import { modalHeaders } from './modalHeaders.js'
@@ -12,26 +10,30 @@ const parse = (data) => typeof data === 'string' ? JSON.parse(data) : data
 
 /**
  * Hook into Inertia's visits, so that a modal opens over the page on the screen and
- * closes back to it.
+ * closes back to it. The framework adapter passes:
+ *
+ * - `router` and `http`: Inertia's router and HTTP client, as the adapter exports them.
+ * - `page()`: the whole page on the screen, without the reactivity of the framework, or
+ *   nothing before the app mounts.
+ * - `onModalChange(callback)`: call back when the modal of the page changes, also on a
+ *   visit that replaces the history entry, for which Inertia fires no event.
  */
-export const followVisits = (app) => {
-  const page = usePage()
-  const track = () => trackEntry(Boolean(page.props?.modal?.component))
+export const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
+  const track = () => trackEntry(Boolean(currentPage()?.props.modal?.component))
 
   router.on('before', ({ detail: { visit } }) => {
-    visit.headers = modalHeaders(visit, page, window.location.href)
+    visit.headers = modalHeaders(visit, currentPage(), window.location.href)
 
-    preserveByDefault(visit)
+    preserveByDefault(visit, currentPage)
   })
 
   http.onResponse((response) => {
-    // `usePage()` only has a part of the page data.
-    const currentPage = app.config.globalProperties.$page
+    const page = currentPage()
 
     if ('x-inertia-modal' in response.headers) {
-      response.data = applyBackdrop(currentPage, parse(response.data), response.headers['x-inertia-modal-backdrop'])
+      response.data = applyBackdrop(page, parse(response.data), response.headers['x-inertia-modal-backdrop'])
       response.headers['x-inertia'] = 'true'
-    } else if ('x-inertia' in response.headers && currentPage?.props.modal) {
+    } else if ('x-inertia' in response.headers && page?.props.modal) {
       response.data = parse(response.data)
       response.data.props.modal ??= leaveOutModal(response.data.url)
     }
@@ -40,6 +42,7 @@ export const followVisits = (app) => {
   })
 
   router.on('beforeUpdate', ({ detail: { page: nextPage } }) => {
+    const page = currentPage()
     const newModal = takeNewModal(nextPage.props.modal)
 
     if (newModal) {
@@ -54,7 +57,7 @@ export const followVisits = (app) => {
       const staysOpen = nextPage.url === page.url && !isSameURL(leftOutAt, page.url)
         && nextPage.component === page.component
 
-      nextPage.props.modal = staysOpen ? toRaw(page.props.modal) : null
+      nextPage.props.modal = staysOpen ? page.props.modal : null
     }
 
     if (page.props.modal && !nextPage.props.modal) {
@@ -71,14 +74,16 @@ export const followVisits = (app) => {
   // Inertia fires no event when a visit replaces a history entry, while the modal
   // does not change when a reload of its backdrop adds one.
   router.on('navigate', track)
-  watch(() => page.props?.modal, track)
+  onModalChange(track)
 
   router.on('navigate', forgetNewModals)
 
   // Prefetched modals include the page they open over, so they are outdated once that page
   // changes, also by a response with validation errors, which Inertia counts as no success.
   router.on('prefetched', ({ detail }) => rememberPrefetched(detail))
-  router.on('beforeUpdate', flushModals)
-  router.on('navigate', flushModals)
-  router.on('clientVisit', flushModals)
+  const flush = () => flushModals(router)
+
+  router.on('beforeUpdate', flush)
+  router.on('navigate', flush)
+  router.on('clientVisit', flush)
 }
