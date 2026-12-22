@@ -96,10 +96,14 @@ let app
 
 const component = { render: () => null }
 
+// Set this to a promise to have Inertia wait with the next page, like for a component that
+// still has to load.
+let componentLoads
+
 await createInertiaApp({
   page: listPage({ url: list, headers: {} }),
   progress: false,
-  resolve: () => component,
+  resolve: () => componentLoads?.then(() => component) ?? component,
   setup({ App, props, plugin }) {
     app = createApp({ render: () => h(App, props) })
       .use(plugin)
@@ -387,6 +391,54 @@ test('a page that loads while the list is refreshing is kept, and loads once', a
   await loadNext()
 
   assert.deepEqual(shownIds(), [1, 2, 3, 4, 5, 6, 7, 8])
+})
+
+test('a page of the list that shows while a modal arrives stays', async () => {
+  const showPage = Promise.withResolvers()
+  let answerModal
+
+  server.respond = (request) => request.url.includes('page=2') ? respond(request) : new Promise((resolve) => {
+    answerModal = () => resolve(respond(request))
+  })
+
+  // The user scrolls on while the modal loads. The modal arrives when Inertia has the next
+  // page of the list, but does not show it yet.
+  await openModal()
+  componentLoads = showPage.promise
+  scrollDown()
+  await settle()
+  answerModal()
+  await settle()
+  componentLoads = undefined
+  showPage.resolve()
+  await settle()
+
+  assert.equal(currentPage().props.modal.component, 'Items/Show')
+  assert.deepEqual(shownIds(), [1, 2, 3, 4])
+  assert.equal(currentPage().scrollProps.items.nextPage, 3)
+
+  server.respond = respond
+  await loadNext()
+
+  assert.deepEqual(shownIds(), [1, 2, 3, 4, 5, 6])
+})
+
+test('a modal that reloads while the user leaves does not show over the next page', async () => {
+  const showPage = Promise.withResolvers()
+
+  await openModal()
+  componentLoads = showPage.promise
+  await visit(home)
+  // Such as by polling. The answer is there before the next page shows.
+  router.reload()
+  await settle()
+  componentLoads = undefined
+  showPage.resolve()
+  await settle()
+
+  assert.equal(currentPage().component, 'Home')
+  assert.equal(currentPage().props.modal, null)
+  assert.equal(tab.url, home)
 })
 
 test('a list is still refreshed when another modal opens right away', async () => {
