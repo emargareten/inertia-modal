@@ -8,7 +8,7 @@ import { createApp } from './testing/renderer.js'
 const { createInertiaApp, router } = await import('@inertiajs/vue3')
 const { useInfiniteScroll } = await import('@inertiajs/core')
 const { h } = await import('vue')
-const { modal, useModal } = await import('./index.js')
+const { modal, useModal } = await import('./vue/index.js')
 
 const home = `${origin}/`
 const list = `${origin}/items`

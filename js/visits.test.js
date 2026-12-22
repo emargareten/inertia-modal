@@ -7,7 +7,7 @@ import { createApp } from './testing/renderer.js'
 // are faked. These look for a browser while they load, so they come after the fake one.
 const { createInertiaApp, router } = await import('@inertiajs/vue3')
 const { h } = await import('vue')
-const { modal, useModal } = await import('./index.js')
+const { modal, useModal } = await import('./vue/index.js')
 
 const home = `${origin}/`
 const list = `${origin}/items?status=open`

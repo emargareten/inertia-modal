@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { createInertiaApp } from '@inertiajs/vue3'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { Modal, modal, useModal } from './index.js'
+import { Modal, modal, useModal } from './vue/index.js'
 
 const Dialog = {
   props: ['secret'],

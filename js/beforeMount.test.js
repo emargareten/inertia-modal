@@ -6,7 +6,7 @@ import { createApp } from './testing/renderer.js'
 // Its own app, since the app of the other tests is already mounted.
 const { createInertiaApp, router } = await import('@inertiajs/vue3')
 const { h } = await import('vue')
-const { modal } = await import('./index.js')
+const { modal } = await import('./vue/index.js')
 
 const component = { setup: () => () => null }
 

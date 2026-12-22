@@ -1,6 +1,6 @@
 <script setup>
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
-import { useModal } from 'inertia-modal'
+import { useModal } from 'inertia-modal/vue'
 
 defineProps({ title: String })
 
