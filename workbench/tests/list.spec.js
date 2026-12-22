@@ -10,8 +10,7 @@ const scrollToEnd = async (page, count) => {
 test('the list keeps loading behind a modal, and stays as it is when that closes', async ({ page }) => {
   await page.goto('/tasks')
   await scrollToEnd(page, 30)
-  // This one is in view, so opening it does not scroll to the next page yet.
-  await openTask(page, 'Set up the till')
+  await openTask(page, 'Set up the coffee machine')
   await scrollToEnd(page, 45)
 
   // Closing the modal loads the list again, which may never show in between.
@@ -100,6 +99,17 @@ test('a filter is not lost when a modal opens before it has loaded', async ({ pa
 test('a filtered list loads its own pages', async ({ page }) => {
   await page.goto('/tasks')
   await scrollToEnd(page, 30)
+  await show(page, 'Open')
+  await expect(taskList(page)).toHaveCount(15)
+  await scrollToEnd(page, 30)
+  await scrollToEnd(page, 33)
+
+  await expect(taskList(page).last()).toContainText('Paint the front door')
+})
+
+test('a filtered list starts over after scrolling up from a later page', async ({ page }) => {
+  await page.goto('/tasks?page=2')
+  await expect(taskList(page)).toHaveCount(30)
   await show(page, 'Open')
   await expect(taskList(page)).toHaveCount(15)
   await scrollToEnd(page, 30)
