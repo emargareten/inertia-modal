@@ -899,6 +899,7 @@ test('a modal with a refreshed backdrop resets the page', async () => {
   assert.equal(currentPage().props.modal.component, 'Dialog')
 })
 
+// `infiniteScroll.test.js` covers lists that loaded more than the response has.
 test('closing a modal starts infinite scroll over', async () => {
   const scrollProps = { items: { pageName: 'page', previousPage: null, nextPage: 2, currentPage: 1, reset: false } }
   const remembered = 'inertia:infinite-scroll-data:items'

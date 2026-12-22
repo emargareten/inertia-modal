@@ -8,6 +8,12 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 - React support: `setupModal()`, `<Modal>`, `useModal()` and `modalData()` from `inertia-modal/react`, with the same features as the Vue plugin.
 
+### Fixed
+
+- Fixed lists with `<InfiniteScroll>` shrinking to one page for a moment, and scrolling along, when closing a modal over them. The list now stays on the screen while its pages load again in the background.
+- Fixed `redirect({ preserveState: () => false })` bringing back what the page remembered, such as with `useRemember()`.
+- Fixed `<InfiniteScroll>` behind a modal showing the same items twice when the URL of the modal has the same page parameter, such as `?page=2`.
+
 ## [v4.2.0](https://github.com/emargareten/inertia-modal/compare/v4.1.0...v4.2.0) - 2026-12-21
 
 ### Added

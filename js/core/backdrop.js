@@ -47,7 +47,7 @@ const mergeMetadata = (current, incoming) => {
   return merged
 }
 
-const valueAt = (props, path) => path.split('.').reduce((value, key) => value?.[key], props)
+export const valueAt = (props, path) => path.split('.').reduce((value, key) => value?.[key], props)
 
 /**
  * The deferred props of the page that did not arrive. Inertia drops the deferred props of

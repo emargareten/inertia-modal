@@ -1,5 +1,5 @@
 import { applyBackdrop, backdropURL, forgetNewModals, leaveOutModal, leftOutBy, takeNewModal } from './backdrop.js'
-import { restartInfiniteScroll } from './infiniteScroll.js'
+import { createInfiniteScroll } from './infiniteScroll.js'
 import { modalHeaders } from './modalHeaders.js'
 import { trackEntry } from './modalHistory.js'
 import { flushModals, rememberPrefetched } from './prefetchedModals.js'
@@ -19,6 +19,7 @@ const parse = (data) => typeof data === 'string' ? JSON.parse(data) : data
  *   visit that replaces the history entry, for which Inertia fires no event.
  */
 export const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
+  const infiniteScroll = createInfiniteScroll({ router, page: currentPage })
   const track = () => trackEntry(Boolean(currentPage()?.props.modal?.component))
 
   router.on('before', ({ detail: { visit } }) => {
@@ -60,9 +61,7 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
       nextPage.props.modal = staysOpen ? page.props.modal : null
     }
 
-    if (page.props.modal && !nextPage.props.modal) {
-      restartInfiniteScroll(page, nextPage)
-    }
+    infiniteScroll.update(page, nextPage, Boolean(page.props.modal && !nextPage.props.modal))
 
     // Like on any page, later reloads only keep the data of a visit when it became a part
     // of the current URL. `<InfiniteScroll>` leaves the URL alone, for example.
