@@ -1385,6 +1385,18 @@ const flushModals = (router) => {
 const parse = (data) => typeof data === 'string' ? JSON.parse(data) : data;
 
 /**
+ * Give an object a property that gets its value when it is first read.
+ */
+const defineLazily = (object, name, getValue) => {
+  const define = (descriptor) => Object.defineProperty(object, name, {
+    ...descriptor, configurable: true, enumerable: true,
+  });
+  const set = (value) => define({ value, writable: true });
+
+  define({ get: () => set(getValue())[name], set });
+};
+
+/**
  * Hook into Inertia's visits, so that a modal opens over the page on the screen and
  * closes back to it. The framework adapter passes:
  *
@@ -1408,7 +1420,17 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
     const page = currentPage();
 
     if ('x-inertia-modal' in response.headers) {
-      response.data = applyBackdrop(page, parse(response.data), response.headers['x-inertia-modal-backdrop']);
+      const { data } = response;
+
+      // Inertia shows one response after the other, and reads this one when it is its turn.
+      // The page behind the modal may have changed by then, such as a list that got longer.
+      // When it is another page by then, Inertia drops a late response by its old component.
+      defineLazily(response, 'data', () => {
+        const latest = currentPage();
+        const backdrop = page && page.component !== latest.component ? page : latest;
+
+        return applyBackdrop(backdrop, parse(data), response.headers['x-inertia-modal-backdrop'])
+      });
       response.headers['x-inertia'] = 'true';
     } else if ('x-inertia' in response.headers && page?.props.modal) {
       response.data = parse(response.data);

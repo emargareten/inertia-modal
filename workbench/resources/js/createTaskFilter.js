@@ -26,7 +26,11 @@ export const createTaskFilter = (router, onFiltered) => {
       onCancel: () => {
         isCancelled = true
       },
-      onSuccess: onFiltered,
+      onSuccess: () => {
+        // Inertia remembers which page of the list comes next, also when the list starts over.
+        router.remember(null, 'inertia:infinite-scroll-data:tasks')
+        onFiltered()
+      },
     })
   }
 

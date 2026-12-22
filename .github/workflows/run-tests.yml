@@ -102,8 +102,40 @@ jobs:
           npm run build
           git diff --exit-code dist
 
-      - name: Build the example app
-        if: matrix.inertia == 'locked'
+  browser:
+    runs-on: ubuntu-latest
+
+    name: Browser
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.4
+          extensions: fileinfo, pdo, sqlite, pdo_sqlite
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: workbench/package-lock.json
+
+      - name: Install dependencies
         run: |
+          composer update --prefer-dist --no-interaction --no-progress --no-scripts
           npm --prefix workbench ci
-          npm --prefix workbench run build
+
+      - name: Test the example app in Vue and in React
+        run: npm --prefix workbench test
+
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: workbench/playwright-report
