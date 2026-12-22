@@ -26,11 +26,21 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "Emargareten\\InertiaModal\\Tests\\": "tests"
+            "Emargareten\\InertiaModal\\Tests\\": "tests",
+            "Workbench\\App\\": "workbench/app/",
+            "Workbench\\Database\\Seeders\\": "workbench/database/seeders/"
         }
     },
     "scripts": {
         "post-autoload-dump": "@php ./vendor/bin/testbench package:discover --ansi",
+        "serve": [
+            "Composer\\Config::disableProcessTimeout",
+            "npm --prefix workbench ci",
+            "npm --prefix workbench run build",
+            "@php vendor/bin/testbench workbench:build --ansi",
+            "@putenv PHP_CLI_SERVER_WORKERS=4",
+            "@php vendor/bin/testbench serve --no-reload --ansi"
+        ],
         "analyse": "vendor/bin/phpstan analyse",
         "test": "vendor/bin/phpunit",
         "test-coverage": "vendor/bin/phpunit --coverage-text",

@@ -7,4 +7,6 @@
 /phpstan.neon.dist     export-ignore
 /phpunit.xml.dist      export-ignore
 /rollup.config.js      export-ignore
+/testbench.yaml        export-ignore
 /tests                 export-ignore
+/workbench             export-ignore

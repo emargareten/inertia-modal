@@ -323,6 +323,8 @@ router.reload({ only: ['users'], data: { search: 'Ann' } })
 router.reload({ except: ['modal'] })
 ```
 
+To clear a filter of that page, send an empty value, such as `data: { search: '' }`. With `undefined`, a filter from before the modal opened stays, since the URL of the modal doesn't have it.
+
 #### Refreshing the page
 
 Call `refreshBackdrop()` to load the page behind the modal again when the modal opens. This resets its scroll position and state:
@@ -455,6 +457,17 @@ $this->get(route('users.show', $user))
         ->where('modal.props.user.id', $user->id));
 ```
 
+## Example app
+
+[`workbench`](workbench) has a small task tracker, which uses most of the features above: modals that open from other modals, a panel next to a list that keeps loading, forms, deferred props and redirects to a modal. To run it, clone this repository and start it at `http://localhost:8000`:
+
+```bash
+composer install
+composer serve
+```
+
+This also resets its sample data. While you edit its frontend code, run `npm --prefix workbench run dev` next to it.
+
 ## Testing
 
 ```bash
@@ -462,7 +475,7 @@ composer test
 npm test
 ```
 
-Run `npm run build` after changing the frontend code, since `dist` is a part of the package.
+Run `npm run build` after changing the frontend code, since `dist` is a part of the package. The example app uses `dist` as well.
 
 ## Changelog
 

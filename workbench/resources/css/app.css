@@ -1,0 +1,44 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque';
+
+@theme {
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* The colours of the shop: bottle green tiles, white plaster, butter. */
+  --color-tile-50: #f3f6f3;
+  --color-tile-100: #e4ebe5;
+  --color-tile-200: #ccd8ce;
+  --color-tile-500: #5b7a66;
+  --color-tile-700: #1f5240;
+  --color-tile-800: #174032;
+  --color-tile-950: #12241d;
+  --color-butter: #f0b429;
+}
+
+@layer base {
+  body {
+    @apply bg-tile-50 text-tile-950 antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-tile-700;
+  }
+}
+
+@layer components {
+  .button {
+    @apply inline-flex cursor-pointer items-center justify-center rounded-md bg-tile-700 px-3.5 py-2 text-sm font-medium text-white hover:bg-tile-800 disabled:cursor-default disabled:opacity-60;
+  }
+
+  .button-quiet {
+    @apply inline-flex cursor-pointer items-center justify-center rounded-md border border-tile-200 bg-white px-3.5 py-2 text-sm font-medium hover:border-tile-500;
+  }
+
+  .field {
+    @apply w-full rounded-md border border-tile-200 bg-white px-3 py-2 text-sm placeholder:text-tile-500;
+  }
+
+  .text-link {
+    @apply font-medium text-tile-700 underline decoration-tile-200 underline-offset-4 hover:decoration-tile-700;
+  }
+}

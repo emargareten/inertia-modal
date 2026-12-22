@@ -1,0 +1,29 @@
+# The example app in workbench/. Start it with `composer serve`.
+laravel: '@testbench'
+
+env:
+  - APP_NAME="Inertia Modal example"
+  - APP_ENV=local
+  - APP_DEBUG=true
+  - APP_KEY=base64:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=
+  - DB_CONNECTION=sqlite
+  - SESSION_DRIVER=file
+  - CACHE_STORE=file
+
+providers:
+  - Workbench\App\Providers\WorkbenchServiceProvider
+
+migrations:
+  - workbench/database/migrations
+
+seeders:
+  - Workbench\Database\Seeders\DatabaseSeeder
+
+workbench:
+  start: '/'
+  install: false
+  discovers:
+    web: true
+  build:
+    - create-sqlite-db
+    - migrate-fresh
