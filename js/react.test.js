@@ -5,7 +5,7 @@ import { origin, server, tab } from './testing/browser.js'
 
 // Runs the React adapter inside a real Inertia app. Inertia looks for a browser while it
 // loads, so it comes after the fake one. React renders into a document of its own.
-const { createInertiaApp, router, usePage } = await import('@inertiajs/react')
+const { createInertiaApp, Deferred, router, usePage } = await import('@inertiajs/react')
 const { Activity, createElement: h, memo, Suspense, use, useEffect, useState, useSyncExternalStore } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { Modal, modalData, setupModal, useModal } = await import('./react/index.js')
@@ -17,6 +17,7 @@ const login = `${origin}/login`
 const broken = `${origin}/broken/1`
 const note = `${origin}/notes/9`
 const settings = `${origin}/settings/1`
+const stats = `${origin}/stats/1`
 
 const relative = (url) => url.replace(origin, '')
 
@@ -76,15 +77,39 @@ const settingsPage = ({ url, headers }) => ({
   version: null,
 })
 
+/**
+ * A modal with a deferred prop.
+ */
+const statsPage = ({ url, headers }) => {
+  const loadsStats = headers['x-inertia-partial-data'] === 'modal.props.stats'
+
+  return {
+    header: 'x-inertia-modal',
+    component: 'Stats',
+    props: {
+      errors: {},
+      modal: {
+        component: 'Stats',
+        key: headers['x-inertia-modal-key'] ?? `key-${server.requests.length}`,
+        redirectURL: headers['x-inertia-modal-redirect'] ?? tab.url,
+        props: loadsStats ? { stats: { open: 3 } } : {},
+      },
+    },
+    url: relative(url),
+    version: null,
+    ...(loadsStats ? {} : { deferredProps: { default: ['modal.props.stats'] } }),
+  }
+}
+
 server.respond = (request) => ({ [list]: listPage, [login]: loginPage })[request.url]?.()
-  ?? (request.url === settings ? settingsPage(request) : modalPage(request))
+  ?? ({ [settings]: settingsPage, [stats]: statsPage }[request.url] ?? modalPage)(request)
 
 let modal
 
 // The instances of the modal components that React showed. One that React shows again as a
 // new instance lost its state. A count of effects can't tell, since Activity runs them again
 // when it shows the layout, and a count of renders can't either, since React may discard one.
-const shown = { Show: new Set(), Settings: new Set() }
+const shown = { Show: new Set(), Settings: new Set(), Stats: new Set() }
 let instances = 0
 
 const useInstance = (name) => {
@@ -119,6 +144,14 @@ const Settings = () => {
   useInstance('Settings')
 
   return h('dialog', null, `Settings ${usePage().props.modal?.props.key}`)
+}
+
+const Stats = ({ stats }) => {
+  modal = useModal()
+
+  useInstance('Stats')
+
+  return h('dialog', null, h(Deferred, { data: modalData('stats'), fallback: 'Counting' }, () => `${stats.open} open`))
 }
 
 // Lets a test make the layout wait, so that Suspense hides it for a moment.
@@ -186,7 +219,7 @@ const resolve = (name) => {
     return Promise.reject(new Error('Failed to load the component'))
   }
 
-  return { 'Items/Show': Show, 'Notes/Show': Note, Settings, Login }[name] ?? Index
+  return { 'Items/Show': Show, 'Notes/Show': Note, Settings, Stats, Login }[name] ?? Index
 }
 
 const container = new Window().document.createElement('div')
@@ -411,6 +444,17 @@ test('a modal prop named key that changes keeps the modal mounted', async () => 
 
   modal.redirect()
   await until(() => dialog() === null && tab.url === list)
+})
+
+test('a deferred prop of a modal arrives together with the page', async () => {
+  router.visit(stats)
+  await until(() => dialog()?.textContent === '3 open')
+
+  // The same instance, so it didn't fail and load again in between.
+  assert.equal(shown.Stats.size, 1)
+
+  modal.redirect()
+  await until(() => tab.url === list && !dialog())
 })
 
 test('closing a modal while the page of the next one loads closes the modal on the screen', async () => {

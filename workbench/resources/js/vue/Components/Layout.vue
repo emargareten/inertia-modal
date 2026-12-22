@@ -13,7 +13,7 @@ const accept = () => router.post(`/invitations/${page.props.invitation.id}`)
   <div class="min-h-screen">
     <header class="sticky top-0 z-20 bg-tile-700 text-white">
       <div class="mx-auto flex h-14 max-w-6xl items-center gap-3 px-5 whitespace-nowrap sm:gap-6">
-        <Link href="/tasks" class="font-display text-lg font-semibold tracking-tight">Mill Street</Link>
+        <Link href="/tasks" class="font-display text-lg font-semibold tracking-tight max-sm:hidden">Mill Street</Link>
         <nav class="flex gap-1 text-sm">
           <Link
             v-for="[label, href] in [['Tasks', '/tasks'], ['People', '/people']]"
@@ -25,7 +25,12 @@ const accept = () => router.post(`/invitations/${page.props.invitation.id}`)
             {{ label }}
           </Link>
         </nav>
-        <Link href="/tasks/create" class="ml-auto rounded-md bg-white px-3 py-1.5 text-sm font-medium text-tile-800 hover:bg-tile-100">
+        <!-- The server loads the page again with the other framework, so this is a plain link. -->
+        <p class="ml-auto flex rounded-md bg-tile-800 p-0.5 text-xs">
+          <span aria-current="true" class="rounded bg-white px-2 py-1 font-medium text-tile-800">Vue</span>
+          <a href="/framework/react" class="rounded px-2 py-1 hover:bg-tile-700">React</a>
+        </p>
+        <Link href="/tasks/create" class="rounded-md bg-white px-3 py-1.5 text-sm font-medium text-tile-800 hover:bg-tile-100">
           Add task
         </Link>
       </div>
