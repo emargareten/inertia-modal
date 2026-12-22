@@ -77,6 +77,10 @@ export const Modal = () => {
     return null
   }
 
+  // Take the props from the page, so that new ones arrive at the same time as in `usePage()`
+  // and `<Deferred>`. The modal above only has them after the layout effect.
+  const { props } = onPage ?? modal
+
   // A new key for every modal, so that it starts with a fresh state. A prop named `key`
   // can't take its place.
   return createElement(
@@ -85,7 +89,7 @@ export const Modal = () => {
     createElement(
       Suspense,
       { fallback: null },
-      createElement(componentNamed(modal.component), { ...modal.props, key: modal.key }),
+      createElement(componentNamed(modal.component), { ...props, key: modal.key }),
     ),
   )
 }
