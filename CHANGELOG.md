@@ -2,7 +2,9 @@
 
 All notable changes to `inertia-modal` will be documented in this file.
 
-## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v4.2.0...HEAD)
+## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v4.3.0...HEAD)
+
+## [v4.3.0](https://github.com/emargareten/inertia-modal/compare/v4.2.0...v4.3.0) - 2026-12-22
 
 ### Added
 
