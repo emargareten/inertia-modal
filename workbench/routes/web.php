@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Workbench\App\Http\Controllers\CommentController;
 use Workbench\App\Http\Controllers\InvitationController;
@@ -9,6 +10,16 @@ use Workbench\App\Http\Middleware\HandleInertiaRequests;
 
 Route::middleware(HandleInertiaRequests::class)->group(function () {
     Route::redirect('/', '/tasks');
+
+    // Loads the current page with the other framework. A cookie, since a request that is still
+    // loading, such as for deferred props, would write its older copy of the session back.
+    Route::get('framework/{framework}', function (Request $request, string $framework) {
+        $page = $request->header('referer', '');
+
+        // Any other site can link here, so only go back to a page of this app.
+        return redirect(str_starts_with($page, url('/').'/') ? $page : '/tasks')
+            ->withCookie(cookie()->forever('framework', $framework));
+    })->whereIn('framework', ['vue', 'react'])->name('framework');
 
     // Pages.
     Route::get('tasks', [TaskController::class, 'index'])->name('tasks.index');

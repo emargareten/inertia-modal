@@ -1,30 +1,20 @@
 <script setup>
 import { Deferred, Head, InfiniteScroll, Link, router } from '@inertiajs/vue3'
 import { onUnmounted, ref, watch } from 'vue'
+import { createTaskFilter } from '../../../createTaskFilter.js'
 
 const props = defineProps({ filters: Object, tasks: Object, stats: Object })
 
 const status = ref(props.filters.status)
 const search = ref(props.filters.search)
-let timer
+const filtered = ref(0)
 
-// Loads other tasks for the page on the screen. With a task open, the modal stays open and
-// the page behind it changes. The URL of the modal doesn't have the filters of the page, so
-// send all of them, also the empty ones, instead of removing them from the URL.
-const filter = () => router.reload({
-  data: { status: status.value, search: search.value, page: 1 },
-  only: ['tasks', 'filters'],
-  reset: ['tasks'],
-  replace: true,
-})
+const { filter, stop } = createTaskFilter(router, () => filtered.value++)
 
-watch(status, filter)
-watch(search, () => {
-  clearTimeout(timer)
-  timer = setTimeout(filter, 250)
-})
+watch(status, () => filter({ status: status.value, search: search.value }))
+watch(search, () => filter({ status: status.value, search: search.value }, 250))
 
-onUnmounted(() => clearTimeout(timer))
+onUnmounted(stop)
 </script>
 
 <template>
@@ -55,7 +45,8 @@ onUnmounted(() => clearTimeout(timer))
     <input v-model="search" type="search" class="field max-w-60" placeholder="Search tasks" aria-label="Search tasks">
   </div>
 
-  <InfiniteScroll data="tasks" preserve-url class="mt-5">
+  <!-- Starts over with every filter, so that it drops a page of the previous tasks that is still loading. -->
+  <InfiniteScroll :key="filtered" data="tasks" preserve-url class="mt-5">
     <ul class="divide-y divide-tile-100 overflow-hidden rounded-xl border border-tile-200 bg-white">
       <li v-for="task in tasks.data" :key="task.id">
         <Link :href="`/tasks/${task.id}`" class="flex items-center gap-3 px-4 py-3.5 hover:bg-tile-50 focus-visible:-outline-offset-2">

@@ -461,14 +461,14 @@ $this->get(route('users.show', $user))
 
 ## Example app
 
-[`workbench`](workbench) has a small task tracker, which uses most of the features above: modals that open from other modals, a panel next to a list that keeps loading, forms, deferred props and redirects to a modal. To run it, clone this repository and start it at `http://localhost:8000`:
+[`workbench`](workbench) has a small task tracker in Vue and in React, which uses most of the features above: modals that open from other modals, a panel next to a list that keeps loading, forms, deferred props and redirects to a modal. To run it, clone this repository and start it at `http://localhost:8000`:
 
 ```bash
 composer install
 composer serve
 ```
 
-This also resets its sample data. While you edit its frontend code, run `npm --prefix workbench run dev` next to it.
+Switch between Vue and React at the top of the page. Starting the app also resets its sample data. While you edit its frontend code, run `npm --prefix workbench run dev` next to it.
 
 ## Testing
 
