@@ -1,5 +1,5 @@
 import { createInertiaApp } from '@inertiajs/vue3'
-import { modal } from 'inertia-modal'
+import { modal } from 'inertia-modal/vue'
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers'
 import { createApp, h } from 'vue'
 import '../../css/app.css'

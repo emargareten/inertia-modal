@@ -8,7 +8,7 @@
 Inertia Modal is a Laravel package that lets you implement backend-driven modal dialogs for Inertia apps. A modal feels like a part of the page it opens over, while it has its own route and URL: you can link to it, share it and open it directly.
 
 > [!NOTE]
-> This package supports Laravel 11+, PHP 8.2+ and Inertia v3, with Vue 3 or React 19. The examples use Vue; see [React](#react) for what differs.
+> This package supports Laravel 11+, PHP 8.2+ and Inertia v3, with Vue 3 or React 19. Import from `inertia-modal/vue` or `inertia-modal/react`. The examples use Vue; see [React](#react) for what differs.
 
 Upgrading from v3? Version 4 changes how modals open and close, so please read the [breaking changes](CHANGELOG.md) first.
 
@@ -32,7 +32,7 @@ Or, for React:
 npm install @inertiajs/react react react-dom
 ```
 
-Optionally, add an alias for the frontend code. The examples below use it. Without the alias, import from `vendor/emargareten/inertia-modal` instead.
+Optionally, add an alias for the frontend code. The examples below use it. Without the alias, import from `vendor/emargareten/inertia-modal/vue` or `vendor/emargareten/inertia-modal/react` instead.
 
 ```javascript
 // vite.config.js
@@ -54,21 +54,20 @@ If you use TypeScript, add the alias to your `tsconfig.json` as well:
 {
   "compilerOptions": {
     "paths": {
-      "inertia-modal": ["./vendor/emargareten/inertia-modal"],
       "inertia-modal/*": ["./vendor/emargareten/inertia-modal/*"]
     }
   }
 }
 ```
 
-### Plugin
+### Vue
 
 Set up the `modal` plugin with the same component resolver you use to render Inertia pages:
 
 ```javascript
 import { createInertiaApp } from '@inertiajs/vue3'
 import { createApp, h } from 'vue'
-import { modal } from 'inertia-modal'
+import { modal } from 'inertia-modal/vue'
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers'
 
 const pages = import.meta.glob('./Pages/**/*.vue')
@@ -85,13 +84,11 @@ createInertiaApp({
 })
 ```
 
-### Layout
-
 Put the `Modal` component somewhere in your layout. This is where modals are rendered:
 
 ```vue
 <script setup>
-import { Modal } from 'inertia-modal'
+import { Modal } from 'inertia-modal/vue'
 </script>
 
 <template>
@@ -105,9 +102,12 @@ import { Modal } from 'inertia-modal'
 > [!NOTE]
 > Ensure that the layout is [persistent](https://inertiajs.com/layouts#persistent-layouts) throughout the entire application. If you have multiple layouts, use nested layouts with a base layout that renders the modal.
 
+> [!NOTE]
+> `inertia-modal` is the same as `inertia-modal/vue`, so apps that import from it keep working.
+
 ### React
 
-Import from `inertia-modal/react`, which has the same features. Set up modals with `setupModal()` in the `setup` callback, with the same component resolver you use to render Inertia pages and the first page:
+Set up modals with `setupModal()` in the `setup` callback, with the same component resolver you use to render Inertia pages and the first page:
 
 ```jsx
 import { createInertiaApp } from '@inertiajs/react'
@@ -238,7 +238,7 @@ This example uses [Headless UI](https://headlessui.com/v1/vue/dialog):
 
 <script setup>
 import { TransitionRoot, TransitionChild, Dialog, DialogPanel, DialogTitle } from '@headlessui/vue'
-import { useModal } from 'inertia-modal'
+import { useModal } from 'inertia-modal/vue'
 
 const { show, close, redirect } = useModal()
 </script>
@@ -275,7 +275,7 @@ public function update(Request $request, User $user): RedirectResponse
 ```vue
 <script setup>
 import { useForm } from '@inertiajs/vue3'
-import { useModal } from 'inertia-modal'
+import { useModal } from 'inertia-modal/vue'
 
 const props = defineProps({ user: Object })
 
@@ -407,7 +407,7 @@ return Inertia::modal('Users/Show')
 The modal is a prop of the page behind it, so Inertia names its props `modal.props.*`, for example in partial reloads. `modalData()` is a shortcut that returns that name, so `modalData('stats')` is the same as writing `'modal.props.stats'`:
 
 ```javascript
-import { modalData } from 'inertia-modal'
+import { modalData } from 'inertia-modal/vue'
 
 router.reload({ only: [modalData('stats')] }) // only: ['modal.props.stats']
 form.put(url, { only: [modalData('user'), 'flash'] })

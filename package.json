@@ -20,13 +20,19 @@
         "dist",
         "index.d.ts",
         "react.js",
-        "react.d.ts"
+        "react.d.ts",
+        "vue.js",
+        "vue.d.ts"
     ],
-    "module": "./dist/inertia-modal.js",
+    "module": "./dist/vue.js",
     "exports": {
         ".": {
             "types": "./index.d.ts",
-            "import": "./dist/inertia-modal.js"
+            "import": "./dist/vue.js"
+        },
+        "./vue": {
+            "types": "./vue.d.ts",
+            "import": "./dist/vue.js"
         },
         "./react": {
             "types": "./react.d.ts",

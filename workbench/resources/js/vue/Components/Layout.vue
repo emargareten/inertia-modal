@@ -1,6 +1,6 @@
 <script setup>
 import { Link, router, usePage } from '@inertiajs/vue3'
-import { Modal } from 'inertia-modal'
+import { Modal } from 'inertia-modal/vue'
 import Toast from './Toast.vue'
 
 const page = usePage()

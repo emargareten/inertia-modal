@@ -1,6 +1,6 @@
 <script setup>
 import { Head, router, useForm } from '@inertiajs/vue3'
-import { modalData, useModal } from 'inertia-modal'
+import { modalData, useModal } from 'inertia-modal/vue'
 import { updateTaskInList } from '../../../updateTaskInList.js'
 import ModalDialog from '../../Components/ModalDialog.vue'
 import TaskFields from '../../Components/TaskFields.vue'

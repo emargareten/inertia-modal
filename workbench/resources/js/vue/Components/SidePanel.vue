@@ -1,5 +1,5 @@
 <script setup>
-import { useModal } from 'inertia-modal'
+import { useModal } from 'inertia-modal/vue'
 import { onMounted, onUnmounted } from 'vue'
 
 defineProps({ label: String })

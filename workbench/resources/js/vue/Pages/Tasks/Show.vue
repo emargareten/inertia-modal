@@ -1,6 +1,6 @@
 <script setup>
 import { Deferred, Head, Link, router, useForm } from '@inertiajs/vue3'
-import { modalData } from 'inertia-modal'
+import { modalData } from 'inertia-modal/vue'
 import { onMounted } from 'vue'
 import { updateTaskInList } from '../../../updateTaskInList.js'
 import SidePanel from '../../Components/SidePanel.vue'

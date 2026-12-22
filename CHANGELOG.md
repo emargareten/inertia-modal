@@ -7,6 +7,7 @@ All notable changes to `inertia-modal` will be documented in this file.
 ### Added
 
 - React support: `setupModal()`, `<Modal>`, `useModal()` and `modalData()` from `inertia-modal/react`, with the same features as the Vue plugin.
+- `inertia-modal/vue`, so that Vue and React apps import the package the same way. `inertia-modal` still works for Vue.
 
 ### Fixed
 
