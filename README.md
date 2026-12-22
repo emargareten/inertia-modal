@@ -315,6 +315,8 @@ redirect({ preserveState: () => false })
 
 The page is always reset when the modal closes to another page.
 
+A list with `<InfiniteScroll>` also stays as it is. The response only has one page of the list, so the package loads the others again in the background and then shows the fresh list at once.
+
 While the modal is open, deferred props, infinite scroll and partial reloads of the page behind it keep working:
 
 ```javascript

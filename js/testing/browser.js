@@ -166,6 +166,11 @@ class XMLHttpRequest {
     this.request = request
     server.requests.push(request)
 
+    // A promise answers when the test wants it to.
+    response instanceof Promise ? response.then((answer) => this.receive(answer)) : this.receive(response)
+  }
+
+  receive(response) {
     if (response === UNANSWERED) {
       return
     }
@@ -174,9 +179,9 @@ class XMLHttpRequest {
       return later(() => this.onerror())
     }
 
-    const { header = 'x-inertia', backdropURL, ...page } = response
+    const { header = 'x-inertia', status = 200, backdropURL, ...page } = response
 
-    this.status = 200
+    this.status = status
     this.responseHeaders = [
       `${header}: true`,
       ...(backdropURL ? [`x-inertia-modal-backdrop: ${backdropURL}`] : []),

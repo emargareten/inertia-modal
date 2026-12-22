@@ -19,27 +19,37 @@ const keepsCurrentPage = (page, current) => {
 }
 
 /**
+ * Inertia carries the remembered state over whenever `preserveState` is set, before it asks
+ * the function for the answer. Forget that state when the page starts from scratch after all.
+ */
+const preserveStateWhen = (condition) => (page) => {
+  const preserve = condition(page)
+
+  if (!preserve) {
+    delete page.rememberedState
+  }
+
+  return preserve
+}
+
+export const hasErrors = (page) => Object.keys(page.props.errors ?? {}).length > 0
+
+/**
  * Keep the scroll position and state of the page behind a modal when a visit opens
  * or closes the modal. Other options than Inertia's default are left alone.
  *
  * `currentPage()` gives the page on the screen.
  */
 export const preserveByDefault = (visit, currentPage) => {
-  if (visit.preserveScroll === false) {
+  const { preserveScroll, preserveState } = visit
+
+  if (preserveScroll === false) {
     visit.preserveScroll = (page) => keepsCurrentPage(page, currentPage())
   }
 
-  if (visit.preserveState === false) {
-    visit.preserveState = (page) => {
-      const preserve = keepsCurrentPage(page, currentPage())
-
-      // Inertia already carried the remembered state over, since it only checks
-      // whether this option is set at that point.
-      if (!preserve) {
-        delete page.rememberedState
-      }
-
-      return preserve
-    }
+  if (preserveState === false) {
+    visit.preserveState = preserveStateWhen((page) => keepsCurrentPage(page, currentPage()))
+  } else if (currentPage()?.props.modal && (preserveState === 'errors' || typeof preserveState === 'function')) {
+    visit.preserveState = preserveStateWhen(preserveState === 'errors' ? hasErrors : preserveState)
   }
 }

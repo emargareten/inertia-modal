@@ -163,7 +163,7 @@ const Layout = ({ children }) => {
 
   return h(Activity, { mode: hidden ? 'hidden' : 'visible' }, h('main', null, children, h(Modal), h(Waiting)))
 }
-const Index = () => h('p', null, 'Items')
+const Index = ({ items }) => h('p', null, items ? items.data.join() : 'Items')
 Index.layout = (page) => h(Layout, null, page)
 
 // Without `<Modal>`, like a login page with a layout of its own.
@@ -501,3 +501,55 @@ test('useModal() follows the props of every page, also on a page without <Modal>
   assert.equal(title(), 'Item 2')
 })
 
+test('a list keeps all its pages when a modal over it closes', async () => {
+  const respond = server.respond
+  let version = 'old'
+
+  // Three pages of one item each.
+  server.respond = (request) => {
+    const url = new URL(request.url)
+    const page = Number(url.searchParams.get('page') ?? 1)
+
+    return url.pathname === '/items'
+      ? {
+        ...listPage(),
+        props: { errors: {}, items: { data: [`${version} ${page}`] } },
+        ...(request.headers['x-inertia-reset'] ? {} : { mergeProps: ['items.data'] }),
+        scrollProps: {
+          items: { pageName: 'page', previousPage: null, nextPage: page < 3 ? page + 1 : null, currentPage: page, reset: false },
+        },
+      }
+      : respond(request)
+  }
+
+  const text = () => container.querySelector('p').textContent
+
+  try {
+    router.visit(login)
+    await until(() => container.textContent === 'Login')
+    router.visit(list)
+    await until(() => tab.url === list && container.querySelector('p') !== null)
+
+    for (const page of [2, 3]) {
+      router.reload({ data: { page }, only: ['items'], preserveUrl: true })
+      await until(() => text().endsWith(`old ${page}`))
+    }
+
+    router.visit(item)
+    await until(() => dialog()?.textContent === 'Item 1')
+
+    version = 'new'
+
+    const shown = new Set()
+    const watch = setInterval(() => shown.add(text()))
+
+    modal.redirect()
+    await until(() => dialog() === null && text().startsWith('new'))
+    clearInterval(watch)
+    shown.add(text())
+
+    assert.deepEqual([...shown], ['old 1,old 2,old 3', 'new 1,new 2,new 3'])
+  } finally {
+    server.respond = respond
+  }
+})
