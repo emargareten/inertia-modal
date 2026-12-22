@@ -477,6 +477,13 @@ composer test
 npm test
 ```
 
+The example app has tests as well, which run in Google Chrome, in Vue and in React:
+
+```bash
+npm --prefix workbench ci
+npm --prefix workbench test
+```
+
 Run `npm run build` after changing the frontend code, since `dist` is a part of the package. The example app uses `dist` as well.
 
 ## Changelog
