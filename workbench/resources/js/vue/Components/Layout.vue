@@ -1,0 +1,48 @@
+<script setup>
+import { Link, router, usePage } from '@inertiajs/vue3'
+import { Modal } from 'inertia-modal'
+import Toast from './Toast.vue'
+
+const page = usePage()
+
+// The server redirects to a modal, which opens over the people page from anywhere.
+const accept = () => router.post(`/invitations/${page.props.invitation.id}`)
+</script>
+
+<template>
+  <div class="min-h-screen">
+    <header class="sticky top-0 z-20 bg-tile-700 text-white">
+      <div class="mx-auto flex h-14 max-w-6xl items-center gap-3 px-5 whitespace-nowrap sm:gap-6">
+        <Link href="/tasks" class="font-display text-lg font-semibold tracking-tight">Mill Street</Link>
+        <nav class="flex gap-1 text-sm">
+          <Link
+            v-for="[label, href] in [['Tasks', '/tasks'], ['People', '/people']]"
+            :key="href"
+            :href="href"
+            class="rounded-md px-3 py-1.5 hover:bg-tile-800"
+            :class="{ 'bg-tile-800': page.component.startsWith(label) }"
+          >
+            {{ label }}
+          </Link>
+        </nav>
+        <Link href="/tasks/create" class="ml-auto rounded-md bg-white px-3 py-1.5 text-sm font-medium text-tile-800 hover:bg-tile-100">
+          Add task
+        </Link>
+      </div>
+    </header>
+
+    <div v-if="page.props.invitation" class="border-b border-tile-200 bg-white">
+      <p class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-sm">
+        {{ page.props.invitation.name }} hasn’t answered the invitation yet.
+        <button type="button" class="text-link cursor-pointer" @click="accept">Accept it for them</button>
+      </p>
+    </div>
+
+    <main class="mx-auto max-w-6xl px-5 py-8">
+      <slot />
+    </main>
+
+    <Modal />
+    <Toast />
+  </div>
+</template>
