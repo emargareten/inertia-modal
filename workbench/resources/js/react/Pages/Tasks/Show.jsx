@@ -28,8 +28,13 @@ export default function Show({ task, comments }) {
   const { close } = useModal()
   const comment = useForm({ body: '' })
 
-  // The server marks a task as read when it opens.
-  useEffect(() => updateTaskInList(router, task.id, { unread: false }), [task.id])
+  // The server marks a task as read when it opens. This waits for the comments, since Inertia
+  // drops an answer that arrives while something else changes the page.
+  useEffect(() => {
+    if (comments) {
+      updateTaskInList(router, task.id, { unread: false })
+    }
+  }, [task.id, comments])
 
   const toggle = () => {
     const done = !task.done

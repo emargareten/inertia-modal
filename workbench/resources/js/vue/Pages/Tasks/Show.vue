@@ -1,7 +1,7 @@
 <script setup>
 import { Deferred, Head, Link, router, useForm } from '@inertiajs/vue3'
 import { modalData } from 'inertia-modal/vue'
-import { onMounted } from 'vue'
+import { watchEffect } from 'vue'
 import { updateTaskInList } from '../../../updateTaskInList.js'
 import SidePanel from '../../Components/SidePanel.vue'
 
@@ -10,8 +10,9 @@ const props = defineProps({ task: Object, comments: Array })
 // Modals that open from here come back to this task when they close.
 const returnHere = { 'X-Inertia-Modal-Return': 'true' }
 
-// The server marks a task as read when it opens.
-onMounted(() => updateTaskInList(router, props.task.id, { unread: false }))
+// The server marks a task as read when it opens. This waits for the comments, since Inertia
+// drops an answer that arrives while something else changes the page.
+watchEffect(() => props.comments && updateTaskInList(router, props.task.id, { unread: false }))
 
 const toggle = () => {
   const done = !props.task.done
