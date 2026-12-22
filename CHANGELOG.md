@@ -6,6 +6,10 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [v4.3.1](https://github.com/emargareten/inertia-modal/compare/v4.3.0...v4.3.1) - 2026-12-22
 
+### Fixed
+
+- Fixed lists with `<InfiniteScroll>` losing a page that loads at the same moment as a modal opens over them.
+
 ## [v4.3.0](https://github.com/emargareten/inertia-modal/compare/v4.2.0...v4.3.0) - 2026-12-22
 
 ### Added
