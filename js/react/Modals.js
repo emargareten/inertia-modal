@@ -66,7 +66,7 @@ const Contained = ({ modal, renders, children }) => createElement(
 export const Modals = ({ wrapper, loaded }) => {
   const page = usePage()
   const { modal, renders } = useModalState()
-  const onPage = page.props.modal
+  const onPage = page.props._modal
 
   // A server renders pages of many users, who must not see each other's modals. Layout
   // effects only run in the browser, so the modal only shows there.

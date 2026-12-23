@@ -6,14 +6,14 @@ import { isSameURL } from './url.js'
  * over it or because the modal closes and leads back to it.
  */
 const keepsCurrentPage = (page, current) => {
-  const { modal } = page.props
+  const { _modal: modal } = page.props
 
   // A modal only has a backdrop URL when it is shown over the page on the screen.
   if (modal && leftOutBy(modal) === undefined) {
     return Boolean(modal.backdropURL)
   }
 
-  return Boolean(current?.props.modal)
+  return Boolean(current?.props._modal)
     && page.component === current.component
     && isSameURL(page.url, backdropURL(current))
 }
@@ -49,7 +49,7 @@ export const preserveByDefault = (visit, currentPage) => {
 
   if (preserveState === false) {
     visit.preserveState = preserveStateWhen((page) => keepsCurrentPage(page, currentPage()))
-  } else if (currentPage()?.props.modal && (preserveState === 'errors' || typeof preserveState === 'function')) {
+  } else if (currentPage()?.props._modal && (preserveState === 'errors' || typeof preserveState === 'function')) {
     visit.preserveState = preserveStateWhen(preserveState === 'errors' ? hasErrors : preserveState)
   }
 }

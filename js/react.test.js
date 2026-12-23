@@ -45,7 +45,7 @@ const modalPage = ({ url, headers }) => {
     component,
     props: {
       errors: {},
-      modal: {
+      _modal: {
         component,
         key: `key-${server.requests.length}`,
         redirectURL: headers['x-inertia-modal-redirect'] ?? tab.url,
@@ -66,7 +66,7 @@ const settingsPage = ({ url, headers }) => ({
   component: 'Settings',
   props: {
     errors: {},
-    modal: {
+    _modal: {
       component: 'Settings',
       key: headers['x-inertia-modal-key'] ?? `key-${server.requests.length}`,
       redirectURL: headers['x-inertia-modal-redirect'] ?? tab.url,
@@ -81,14 +81,14 @@ const settingsPage = ({ url, headers }) => ({
  * A modal with a deferred prop.
  */
 const statsPage = ({ url, headers }) => {
-  const loadsStats = headers['x-inertia-partial-data'] === 'modal.props.stats'
+  const loadsStats = headers['x-inertia-partial-data'] === '_modal.props.stats'
 
   return {
     header: 'x-inertia-modal',
     component: 'Stats',
     props: {
       errors: {},
-      modal: {
+      _modal: {
         component: 'Stats',
         key: headers['x-inertia-modal-key'] ?? `key-${server.requests.length}`,
         redirectURL: headers['x-inertia-modal-redirect'] ?? tab.url,
@@ -97,7 +97,7 @@ const statsPage = ({ url, headers }) => {
     },
     url: relative(url),
     version: null,
-    ...(loadsStats ? {} : { deferredProps: { default: ['modal.props.stats'] } }),
+    ...(loadsStats ? {} : { deferredProps: { default: ['_modal.props.stats'] } }),
   }
 }
 
@@ -125,7 +125,7 @@ const Show = ({ title }) => {
   useInstance('Show')
 
   // Reads its props from the page as well, which only has them while it shows this modal.
-  const fromPage = usePage().props.modal?.props.title.trim()
+  const fromPage = usePage().props._modal?.props.title.trim()
 
   return h('dialog', { 'data-show': String(modal.show) }, fromPage ?? title)
 }
@@ -142,7 +142,7 @@ const Settings = () => {
 
   useInstance('Settings')
 
-  return h('dialog', null, `Settings ${usePage().props.modal?.props.key}`)
+  return h('dialog', null, `Settings ${usePage().props._modal?.props.key}`)
 }
 
 const Stats = ({ stats }) => {

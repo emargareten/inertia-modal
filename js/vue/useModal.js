@@ -5,7 +5,7 @@ import { createModalController } from '../core/modalController.js'
 import { loadModal } from '../core/resolver.js'
 
 const page = usePage()
-const modal = computed(() => page.props?.modal)
+const modal = computed(() => page.props?._modal)
 const props = computed(() => modal.value?.props)
 
 const show = ref(false)

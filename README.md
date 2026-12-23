@@ -322,7 +322,7 @@ The modal stays open when the validation fails. A redirect to the page behind th
 A modal is mounted again when its form redirects back to it, so it disappears without animating out. To keep it mounted, only load its props:
 
 ```javascript
-form.put(`/users/${props.user.id}`, { only: ['modal.props'], onSuccess: close }) // all props of the modal
+form.put(`/users/${props.user.id}`, { only: ['_modal.props'], onSuccess: close }) // all props of the modal
 ```
 
 This leaves out your shared props, so add the ones that the response needs, such as your own flash messages. Data from `Inertia::flash()` and validation errors are always included.
@@ -353,7 +353,7 @@ While the modal is open, deferred props, infinite scroll and partial reloads of 
 ```javascript
 router.reload({ only: ['users'] })
 router.reload({ only: ['users'], data: { search: 'Ann' } })
-router.reload({ except: ['modal'] })
+router.reload({ except: ['_modal'] })
 ```
 
 These props load from the URL of that page, through its own route and middleware. The address bar keeps the URL of the modal, also with a filter, unless that URL has the same parameter. The modal then closes to the filtered page. To clear a filter, send an empty value, such as `data: { search: '' }`. With `undefined` the filter stays, since the URL of the modal doesn't have it.
@@ -453,12 +453,12 @@ return Inertia::modal('Users/Show')
     ->baseRoute('users.index');
 ```
 
-The modal is a prop of the page behind it, so Inertia names its props `modal.props.*`, for example in partial reloads. `modalData()` is a shortcut that returns that name, so `modalData('stats')` is the same as writing `'modal.props.stats'`:
+The modal is a prop of the page behind it, named `_modal`, so don't use that name for a page or shared prop. Inertia names the props of the modal `_modal.props.*`, for example in partial reloads. `modalData()` is a shortcut that returns that name, so `modalData('stats')` is the same as writing `'_modal.props.stats'`:
 
 ```javascript
 import { modalData } from 'inertia-modal/vue'
 
-router.reload({ only: [modalData('stats')] }) // only: ['modal.props.stats']
+router.reload({ only: [modalData('stats')] }) // only: ['_modal.props.stats']
 form.put(url, { only: [modalData('user'), 'flash'] })
 ```
 
@@ -497,7 +497,7 @@ $this->get(route('users.show', $user))
     ->assertModal('Users/Show', route('users.index'));
 ```
 
-The props of the modal are under `modal.props`, for Inertia's own assertions:
+The props of the modal are under `_modal.props`, for Inertia's own assertions:
 
 ```php
 use Inertia\Testing\AssertableInertia;
@@ -505,7 +505,7 @@ use Inertia\Testing\AssertableInertia;
 $this->get(route('users.show', $user))
     ->assertModal('Users/Show')
     ->assertInertia(fn (AssertableInertia $page) => $page
-        ->where('modal.props.user.id', $user->id));
+        ->where('_modal.props.user.id', $user->id));
 ```
 
 ## Example app

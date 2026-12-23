@@ -17,14 +17,14 @@ const STORAGE_KEY = 'inertia-modal-reloaded'
  * Whether the page only has a modal, which was opened directly, such as by a refresh or a
  * shared link. Its component is the one of the modal then, which should not show as a page.
  */
-export const isDirect = (page) => Boolean(page?.props?.modal?.direct)
+export const isDirect = (page) => Boolean(page?.props?._modal?.direct)
 
 /**
  * Where the page behind the modal has to load from, when it isn't there yet, or has to load again
  * since the modal asked for that with `refreshBackdrop()`.
  */
 const neededPage = (page) => {
-  const { refresh } = page?.props?.modal ?? {}
+  const { refresh } = page?.props?._modal ?? {}
 
   return isDirect(page) || refresh ? { key: refresh?.key, url: refresh?.url ?? backdropURL(page) } : undefined
 }
@@ -35,7 +35,7 @@ export const needsPage = (page) => Boolean(neededPage(page))
  * The URL of the page that is about to show behind the modal, when that is not the page on the
  * screen: there is none yet, or the base URL of the modal leads to another one.
  */
-export const awaitedURL = (page) => isDirect(page) || page?.props.modal?.refresh?.url ? neededPage(page).url : undefined
+export const awaitedURL = (page) => isDirect(page) || page?.props._modal?.refresh?.url ? neededPage(page).url : undefined
 
 const isSamePage = (needed, other) => needed?.key === other?.key && needed?.url === other?.url
 
@@ -93,14 +93,14 @@ const needsNewAssets = ({ status, headers }, page) => {
  * first, and then to the page behind it.
  */
 const addModal = ({ deferredProps, ...page }, { redirectURL, flash }) => {
-  const { modal } = page.props
+  const { _modal: modal } = page.props
   const { refresh } = modal
 
   return {
     ...page,
     props: {
       ...page.props,
-      modal: {
+      _modal: {
         ...modal,
         redirectStack: [...modal.redirectStack ?? [], redirectURL],
         flash: { ...modal.flash, ...flash },
@@ -111,7 +111,7 @@ const addModal = ({ deferredProps, ...page }, { redirectURL, flash }) => {
   }
 }
 
-const isLoop = ({ url, props: { modal } }, { redirectURL }) => {
+const isLoop = ({ url, props: { _modal: modal } }, { redirectURL }) => {
   const urls = [url, modal.redirectURL, ...modal.redirectStack ?? []]
 
   return urls.length > MAX_MODALS || urls.some((other) => isSameURL(other, redirectURL))
@@ -161,7 +161,7 @@ export const createBackdropLoader = ({ router, page: currentPage, onModalChange 
    * Whether the browser is leaving the modal on the screen for a page that failed to load. The
    * modal may still change until then, such as by its deferred props.
    */
-  const isLeaving = () => isDirect(currentPage()) && failed.modalKey === currentPage().props.modal.key
+  const isLeaving = () => isDirect(currentPage()) && failed.modalKey === currentPage().props._modal.key
     && failed.url === neededPage(currentPage()).url
 
   const isWaitingFor = (request) => isSamePage(neededPage(currentPage()), request)
@@ -192,13 +192,13 @@ export const createBackdropLoader = ({ router, page: currentPage, onModalChange 
       return { ...addPage(modalOnly, answer, loadedFrom, request.props), component: page.component }
     }
 
-    if (isLoop(page, answer.props.modal)) {
+    if (isLoop(page, answer.props._modal)) {
       console.error(`The modal at ${page.url} has no page behind it, since the base URLs lead back to the same modals.`)
 
       return { ...page, deferredProps: undefined }
     }
 
-    return addModal(page, answer.props.modal)
+    return addModal(page, answer.props._modal)
   }
 
   const finish = (request) => {
@@ -210,9 +210,9 @@ export const createBackdropLoader = ({ router, page: currentPage, onModalChange 
    * screen stays, so that one shows the flash data that was waiting for another page.
    */
   const forgetRefresh = () => {
-    const { flash } = currentPage().props.modal
+    const { flash } = currentPage().props._modal
 
-    router.replaceProp('modal', ({ refresh, flash, ...modal }) => modal, {
+    router.replaceProp('_modal', ({ refresh, flash, ...modal }) => modal, {
       // Older versions of Inertia would load these again.
       deferredProps: undefined,
       ...(Object.keys(flash ?? {}).length > 0 ? { flash } : { preserveFlash: true }),
@@ -231,7 +231,7 @@ export const createBackdropLoader = ({ router, page: currentPage, onModalChange 
       preserveScroll: () => request.keepsState,
       preserveState: preserveStateWhen(() => request.keepsState),
       // Keeps the flash data of a page that stays, without firing its event again.
-      deferredProps: !request.isDirect && !props.modal.refresh.url,
+      deferredProps: !request.isDirect && !props._modal.refresh.url,
       headers: {
         [BACKDROP_HEADER]: {
           url,
@@ -256,7 +256,7 @@ export const createBackdropLoader = ({ router, page: currentPage, onModalChange 
             // Otherwise load it in full, so that the user sees the same as without the modal. This
             // has no answer for Inertia, since the browser leaves the page.
             if (isWaitingFor(request)) {
-              failed = { url, modalKey: currentPage().props.modal.key }
+              failed = { url, modalKey: currentPage().props._modal.key }
 
               if (needsNewAssets(response, currentPage())) {
                 window.location.reload()

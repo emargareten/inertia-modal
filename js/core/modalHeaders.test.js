@@ -8,7 +8,7 @@ const task = 'https://app.test/tasks/5'
 
 const returnHere = { 'X-Inertia-Modal-Return': 'true' }
 
-const pageWith = (modal) => ({ url: '/', props: { modal } })
+const pageWith = (modal) => ({ url: '/', props: { _modal: modal } })
 
 const visitTo = (url, options = {}) => ({
   url: new URL(url),

@@ -54,7 +54,7 @@ export const sendToPages = ({ http, page: currentPage }) => {
 
   const read = (data, part) => {
     const page = currentPage()
-    const loadedFrom = leftOutBy(data?.props?.modal)
+    const loadedFrom = leftOutBy(data?.props?._modal)
 
     // The server may redirect to another page, such as for logging in.
     if (loadedFrom === undefined || data.component !== page.component) {
@@ -63,12 +63,12 @@ export const sendToPages = ({ http, page: currentPage }) => {
 
     // The page of the base URL took the place of the one that this is for, such as with another
     // filter. Inertia keeps the props that a response leaves out.
-    if (page.props.modal && page.props.modal.openedOver !== part.openedOver) {
+    if (page.props._modal && page.props._modal.openedOver !== part.openedOver) {
       return { component: data.component, props: {}, url: page.url, version: data.version }
     }
 
     // Inertia keeps the modal on the screen, like any prop that a response leaves out.
-    delete data.props.modal
+    delete data.props._modal
 
     return Object.assign(data, { url: page.url, [PART_OF_PAGE]: { ...part, loadedFrom } })
   }

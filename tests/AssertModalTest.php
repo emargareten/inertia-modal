@@ -78,7 +78,7 @@ class AssertModalTest extends TestCase
     public function test_it_fails_for_a_modal_prop_without_a_component()
     {
         Route::middleware([StartSession::class, Middleware::class])
-            ->get('empty-modal', fn () => Inertia::render('Posts/Index', ['modal' => []]));
+            ->get('empty-modal', fn () => Inertia::render('Posts/Index', ['_modal' => []]));
 
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('The response has no modal.');

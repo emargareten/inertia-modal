@@ -129,12 +129,12 @@ class Modal implements Responsable
     protected function renderDirectly(): SymfonyResponse
     {
         $props = $this->modalProps();
-        $props['modal']['direct'] = true;
+        $props['_modal']['direct'] = true;
 
         // Inertia would report these now, while the page that shows them is not there yet. Older
         // versions of Inertia have no `pullFlashed()`.
         if ($flash = Inertia::getFlashed()) {
-            $props['modal']['flash'] = $flash;
+            $props['_modal']['flash'] = $flash;
 
             session()->forget(SessionKey::FLASH_DATA);
         }
@@ -177,7 +177,7 @@ class Modal implements Responsable
 
     /**
      * Get the modal as a prop of the page. Its props in dot notation are passed next to
-     * it as `modal.props.*`, for Inertia to nest them like any other prop.
+     * it as `_modal.props.*`, for Inertia to nest them like any other prop.
      */
     protected function modalProps(): array
     {
@@ -210,7 +210,7 @@ class Modal implements Responsable
             $modal['refreshBackdrop'] = true;
         }
 
-        return ['modal' => $modal, ...Arr::prependKeysWith($dotted, 'modal.props.')];
+        return ['_modal' => $modal, ...Arr::prependKeysWith($dotted, '_modal.props.')];
     }
 
     /**
@@ -267,13 +267,13 @@ class Modal implements Responsable
         $only = $this->partialHeaderValues(Header::PARTIAL_ONLY);
 
         if ($only !== []) {
-            return ! in_array('modal', $only, true)
-                && Arr::first($only, fn (string $path) => str_starts_with($path, 'modal.')) !== null;
+            return ! in_array('_modal', $only, true)
+                && Arr::first($only, fn (string $path) => str_starts_with($path, '_modal.')) !== null;
         }
 
         $except = $this->partialHeaderValues(Header::PARTIAL_EXCEPT);
 
-        return $except !== [] && ! in_array('modal', $except, true);
+        return $except !== [] && ! in_array('_modal', $except, true);
     }
 
     /**

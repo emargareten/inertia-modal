@@ -30,7 +30,7 @@ export const setupModal = (app, { wrapper, resolve } = {}) => {
   // The page of a modal that was opened directly has the component of the modal. The app may
   // load modals in another way than pages though.
   const loaded = isDirect(initialPage) && initialComponent && !resolve
-    ? { key: initialPage.props.modal.key, component: initialComponent, promise: Promise.resolve(initialComponent) }
+    ? { key: initialPage.props._modal.key, component: initialComponent, promise: Promise.resolve(initialComponent) }
     : undefined
 
   // A server sets up the app for every page it renders, but never visits one.
@@ -38,7 +38,7 @@ export const setupModal = (app, { wrapper, resolve } = {}) => {
     restoreModal(initialPage)
 
     if (loaded) {
-      startWith(initialPage.props.modal)
+      startWith(initialPage.props._modal)
     }
 
     // Inertia loads the deferred props of the first page before it reports the page, and
