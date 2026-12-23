@@ -132,11 +132,10 @@ test('a page leaves out the deferred props of a modal that a partial visit close
 
 test('a modal closes to the page it opened over as that page is now', () => {
   const opened = applyBackdrop({ component: 'Posts/Index', url: '/posts?page=2', props: {} }, modalResponse())
-  const reloaded = applyBackdrop(opened, partialResponse(), '/posts?page=2&search=ann')
 
   assert.equal(closeURL(opened.props.modal), '/posts')
   assert.equal(closeURL({ ...opened.props.modal, redirectURL: '/posts?page=2' }), 'https://app.test/posts?page=2')
-  assert.equal(closeURL({ ...reloaded.props.modal, redirectURL: '/posts?page=2' }), 'https://app.test/posts?page=2&search=ann')
+  assert.equal(closeURL({ ...opened.props.modal, redirectURL: '/posts?page=2', backdropURL: '/posts?page=2&search=ann' }), 'https://app.test/posts?page=2&search=ann')
 })
 
 test('the deferred props of a modal are loaded again when coming back to it', () => {

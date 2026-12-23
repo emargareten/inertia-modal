@@ -151,12 +151,40 @@ const comparable = (url) => {
  */
 const isSameURL = (url, otherURL) => comparable(url) === comparable(otherURL);
 
+/**
+ * The URL as the browser can request it. The server may see another origin than the browser,
+ * such as behind a proxy.
+ */
+const onThisOrigin = (url) => {
+  const { pathname, search } = new URL(url, window.location.href);
+
+  return `${window.location.origin}${pathname}${search}`
+};
+
+/**
+ * Whether two URLs have the same values for a parameter.
+ */
+const hasSameValues = (url, otherURL, name) => {
+  return JSON.stringify(url.searchParams.getAll(name)) === JSON.stringify(otherURL.searchParams.getAll(name))
+};
+
+/**
+ * Give a URL the values that another URL has for a parameter.
+ */
+const copyValues = (url, otherURL, name) => {
+  url.searchParams.delete(name);
+  otherURL.searchParams.getAll(name).forEach((value) => url.searchParams.append(name, value));
+};
+
 // What Inertia remembers about the props of a page.
 const PAGE_METADATA = ['scrollProps', 'deferredProps', 'sharedProps', 'onceProps', 'rescuedProps'];
 
 // What tells Inertia to merge the props of a partial response into those on the screen.
 const MERGE_METADATA = ['mergeProps', 'prependProps', 'deepMergeProps', 'matchPropsOn'];
 
+/**
+ * Whether the path of a prop is the modal or something in it.
+ */
 const isModalPath = (path) => typeof path === 'string' && (path === 'modal' || path.startsWith('modal.'));
 
 /**
@@ -284,13 +312,21 @@ const closeURL = ({ redirectURL, backdropURL: onScreen, openedOver, forceBase })
 };
 
 /**
+ * The modal of the page, after the page behind it was loaded from another URL, such as with a
+ * filter.
+ */
+const moveBackdrop = (page, url) => ({
+  // Where the first of the modals opened, to tell whether the page behind it changed.
+  openedOver: backdropURL(page),
+  ...page.props.modal,
+  backdropURL: url,
+});
+
+/**
  * Turn the response of a modal into the page on the screen with the modal over it.
  * Changes and returns the response.
- *
- * `reloadedURL` is the URL that the props of the page behind the modal were loaded from,
- * if the response has any. It has the data of the visit, such as a new filter.
  */
-const applyBackdrop = (currentPage, response, reloadedURL) => {
+const applyBackdrop = (currentPage, response) => {
   const { modal } = response.props;
   const currentModal = currentPage.props.modal;
   const opensOtherModal = isOtherModal(currentModal, modal);
@@ -305,8 +341,7 @@ const applyBackdrop = (currentPage, response, reloadedURL) => {
   if (modal || currentModal) {
     response.props.modal = {
       ...(modal ?? currentModal),
-      backdropURL: reloadedURL ?? backdropURL(currentPage),
-      // Where the first of the modals opened, to tell whether the page behind it changed.
+      backdropURL: backdropURL(currentPage),
       openedOver: currentModal?.openedOver ?? backdropURL(currentPage),
     };
   }
@@ -358,7 +393,7 @@ const applyBackdrop = (currentPage, response, reloadedURL) => {
 
 const CLOSE_HEADER = 'X-Inertia-Modal-Close';
 
-// Tells the server where to load the props of the page behind the modal from.
+// Tells where to load props of the page behind the modal from. It does not leave the browser.
 const BACKDROP_HEADER = 'X-Inertia-Modal-Backdrop';
 
 // What `<InfiniteScroll>` sends when it loads another page of a list.
@@ -386,50 +421,6 @@ const stackModal = (currentURL, redirects) => {
   return currentURL === base
     ? [...beneath, base]
     : [currentURL, ...beneath.slice(0, MAX_REDIRECTS - 2), base]
-};
-
-/**
- * The parameters with the page that `<InfiniteScroll>` asks for. The URL of the modal may
- * already have the same parameter with the same value, for a list in the modal itself.
- */
-const scrollParameters = (visit, page) => visit.headers[MERGE_INTENT_HEADER]
-  ? visit.only.map((name) => page.scrollProps?.[name]?.pageName)
-  : [];
-
-const isSame = (values, otherValues) => JSON.stringify(values) === JSON.stringify(otherValues);
-
-/**
- * The URL to load the props of the page behind the modal from. Inertia requests these
- * from the URL of the modal, so apply the changes that the visit makes to its parameters
- * to the URL of the page, such as a new filter or the next page of `<InfiniteScroll>`.
- */
-const urlOfBackdrop = (visit, page, currentURL) => {
-  const url = new URL(backdropURL(page), currentURL);
-  const current = new URL(currentURL);
-
-  if (visit.url.pathname !== current.pathname) {
-    return url.href
-  }
-
-  const pages = scrollParameters(visit, page);
-
-  for (const name of new Set([...current.searchParams.keys(), ...visit.url.searchParams.keys()])) {
-    const values = visit.url.searchParams.getAll(name);
-    const currentValues = current.searchParams.getAll(name);
-    const isUnchanged = isSame(values, currentValues) && !pages.includes(name);
-    const isRemoved = values.length === 0;
-
-    // A parameter that is removed can also be one of the modal itself, which the page does
-    // not have or has with another value.
-    if (isUnchanged || (isRemoved && !isSame(url.searchParams.getAll(name), currentValues))) {
-      continue
-    }
-
-    url.searchParams.delete(name);
-    values.forEach((value) => url.searchParams.append(name, value));
-  }
-
-  return url.href
 };
 
 /**
@@ -484,11 +475,6 @@ const modalHeaders = (visit, page, currentURL) => {
 
   if (reloadsModal(visit, currentURL)) {
     headers['X-Inertia-Modal-Reload'] = 'true';
-  }
-
-  // These are what makes a visit partial for Inertia.
-  if (visit.only.length > 0 || visit.except.length > 0 || visit.reset.length > 0) {
-    headers[BACKDROP_HEADER] ??= urlOfBackdrop(visit, page, currentURL);
   }
 
   return headers
@@ -915,6 +901,82 @@ const Modal = () => {
   )
 };
 
+const LOCATION_HEADER = 'x-inertia-location';
+
+const PART_OF_PAGE = Symbol('part of page');
+
+/**
+ * The URL that a part of the page behind the modal was loaded from, when the page is made of
+ * a response with such a part.
+ */
+const partLoadedFrom = (page) => page[PART_OF_PAGE]?.loadedFrom;
+
+/**
+ * Take what the request for a part of the page behind the modal said about itself, when the
+ * page is made of its response.
+ */
+const takePartOfPage = (page) => {
+  const part = page[PART_OF_PAGE];
+
+  delete page[PART_OF_PAGE];
+
+  return part
+};
+
+/**
+ * Have the requests for props of the page behind a modal go to the URL of that page. They hold
+ * it in a header, with anything else to know about the request, which does not leave the browser.
+ *
+ * Only the request goes there. For Inertia, the visit and its response stay at the URL in the
+ * address bar, the one of the modal. It then cancels the visit when the user leaves the modal,
+ * and does not take the response for one that leaves the modal.
+ */
+const sendToPages = ({ http, page: currentPage }) => {
+  const client = http.getClient();
+
+  const receive = (response, part) => {
+    const page = currentPage();
+    const { data, headers } = response;
+    const location = headers[LOCATION_HEADER];
+    const loadedFrom = leftOutBy(data?.props?.modal);
+
+    // The assets of the app changed, so the server asks to load the URL of the request in full.
+    if (location && new URL(location, window.location.href).pathname === new URL(part.url, window.location.href).pathname) {
+      headers[LOCATION_HEADER] = window.location.href;
+    }
+
+    // The server may redirect to another page, such as for logging in.
+    if (loadedFrom !== undefined && data.component === page.component) {
+      // Inertia keeps the modal on the screen, like any prop that a response leaves out.
+      delete data.props.modal;
+
+      Object.assign(data, { url: page.url, [PART_OF_PAGE]: { ...part, loadedFrom } });
+    }
+
+    return response
+  };
+
+  const request = async (config) => {
+    const { [BACKDROP_HEADER]: part, ...headers } = config.headers ?? {};
+
+    if (!part) {
+      return client.request(config)
+    }
+
+    try {
+      return receive(await client.request({ ...config, url: onThisOrigin(part.url), headers }), part)
+    } catch (error) {
+      if (error.response) {
+        receive(error.response, part);
+      }
+
+      throw error
+    }
+  };
+
+  http.setClient(Object.assign(Object.create(client), { request }));
+};
+
 /**
  * Whether the page behind the modal stays on the screen, because a modal opens
  * over it or because the modal closes and leads back to it.
@@ -968,6 +1030,24 @@ const preserveByDefault = (visit, currentPage) => {
   }
 };
 
+/**
+ * Call back with the page that Inertia makes of the response to a visit. Its events do not
+ * tell which visit a page is from, while it asks a visit whether that page keeps its state.
+ */
+const whenAnswered = (visit, callback) => {
+  const { preserveState } = visit;
+
+  visit.preserveState = (page) => {
+    callback(page);
+
+    if (typeof preserveState === 'function') {
+      return preserveState(page)
+    }
+
+    return preserveState === 'errors' ? hasErrors(page) : preserveState
+  };
+};
+
 const dataKey = (name) => `inertia:infinite-scroll-data:${name}`;
 const elementsKey = (name) => `inertia:infinite-scroll-elements:${name}`;
 
@@ -999,7 +1079,8 @@ const isSameList = (items, otherItems) => items.length === otherItems.length
  * Tells pages apart, not counting the modal over them.
  */
 const pageId = (page) => {
-  const { pathname } = new URL(leftOutBy(page.props.modal) ?? backdropURL(page), window.location.href);
+  const url = partLoadedFrom(page) ?? leftOutBy(page.props.modal) ?? backdropURL(page);
+  const { pathname } = new URL(url, window.location.href);
 
   return JSON.stringify([page.component, pathname])
 };
@@ -1417,6 +1498,298 @@ const createInfiniteScroll = ({ router, page: currentPage }) => {
   }
 };
 
+const LOADED = Symbol('loaded');
+
+/**
+ * Remember which props a response has itself, before the ones on the screen are added.
+ */
+const rememberLoaded = (response, props) => Object.assign(response, { [LOADED]: props });
+
+const pick = ({ only, except, reset }, belongs) => ({
+  only: only.filter(belongs),
+  except: except.filter(belongs),
+  reset: reset.filter(belongs),
+});
+
+const namesOf = ({ only, reset }) => [...new Set([...only, ...reset])];
+
+const namesProps = (visit) => namesOf(visit).length > 0;
+
+/**
+ * What a partial visit asks for of the page behind the modal, and of the modal itself.
+ */
+const splitVisit = (visit) => {
+  const ofPage = pick(visit, (name) => !isModalPath(name));
+  const ofModal = pick(visit, isModalPath);
+
+  if (namesProps(visit)) {
+    return { ofPage: namesProps(ofPage) && ofPage, ofModal: namesProps(ofModal) && ofModal }
+  }
+
+  // This asks for everything of the page, and for nothing of the modal.
+  if (visit.except.includes('modal')) {
+    return { ofPage: { ...ofPage, except: ['modal', ...ofPage.except] }, ofModal: false }
+  }
+
+  return { ofPage: ofPage.except.length > 0 && ofPage, ofModal: ofModal.except.length > 0 && ofModal }
+};
+
+/**
+ * The parameters with the page that `<InfiniteScroll>` asks for. The URL of the modal may
+ * already have the same parameter with the same value, for a list in the modal itself.
+ */
+const scrollParameters = (visit, page) => visit.headers[MERGE_INTENT_HEADER]
+  ? visit.only.map((name) => page.scrollProps?.[name]?.pageName)
+  : [];
+
+/**
+ * The URL to load props of the page behind the modal from. Visits like `router.reload()` go
+ * to the URL of the modal, so apply the changes that the visit makes to its parameters to
+ * the URL of the page, such as a new filter or the next page of `<InfiniteScroll>`.
+ */
+const urlOfBackdrop = (visit, page, currentURL) => {
+  const url = new URL(backdropURL(page), currentURL);
+  const current = new URL(currentURL);
+  const pages = scrollParameters(visit, page);
+
+  for (const name of new Set([...current.searchParams.keys(), ...visit.url.searchParams.keys()])) {
+    const isUnchanged = hasSameValues(visit.url, current, name) && !pages.includes(name);
+    const isRemoved = !visit.url.searchParams.has(name);
+
+    // A parameter that is removed can also be one of the modal itself, which the page does
+    // not have or has with another value.
+    if (isUnchanged || (isRemoved && !hasSameValues(url, current, name))) {
+      continue
+    }
+
+    copyValues(url, visit.url, name);
+  }
+
+  return url.href
+};
+
+/**
+ * The URL of the modal after the page behind it moved to another URL, such as with a filter.
+ * It only changes when it has the same parameter. A visit that goes back to the value in the
+ * URL of the modal would otherwise look the same as one without data.
+ */
+const followBackdrop = (modalURL, from, to) => {
+  const [url, before, after] = [modalURL, from, to].map((href) => new URL(href, window.location.href));
+  const changed = [...new Set(url.searchParams.keys())].filter((name) => !hasSameValues(before, after, name));
+
+  changed.forEach((name) => copyValues(url, after, name));
+
+  return changed.length > 0 ? `${url.pathname}${url.search}${url.hash}` : modalURL
+};
+
+/**
+ * Whether the visit loads the modal on the screen again, or a part of it or the page behind it,
+ * unlike one that closes the modal or leads to another one.
+ */
+const isReload = (visit, page, currentURL) => {
+  if (!page?.props.modal || !backdropURL(page) || visit.prefetch || visit.method !== 'get' || visit.headers[CLOSE_HEADER]) {
+    return false
+  }
+
+  const current = new URL(currentURL);
+  const backdrop = new URL(backdropURL(page), currentURL);
+
+  if (visit.url.pathname !== current.pathname) {
+    return false
+  }
+
+  // `<InfiniteScroll>` and the package itself only load a list again.
+  if (backdrop.pathname !== current.pathname || visit.headers[BACKDROP_HEADER] || visit.headers[MERGE_INTENT_HEADER]) {
+    return true
+  }
+
+  // Only its parameters tell the modal apart from its page, such as `/users?edit=1`.
+  return (!isSameURL(visit.url, backdrop) || isSameURL(current, backdrop))
+    && [...current.searchParams.keys()].every((name) => backdrop.searchParams.has(name) || hasSameValues(visit.url, current, name))
+};
+
+// The part of a visit that is for the page behind the modal, next to a part for the modal.
+const PAGE_PART = Symbol('page part');
+
+/**
+ * Loads props of the page behind a modal from the URL of that page, since the response of a
+ * modal only has the modal. Inertia requests them from the URL in the address bar, which is
+ * the one of the modal.
+ */
+const createPageProps = ({ router, page: currentPage }) => {
+  // What a visit asks for of the page, by the page that Inertia makes of its response.
+  const askedOfPage = new WeakMap();
+
+  // What visits asked for, while the responses of the modal left it out.
+  const missing = [];
+
+  // The parts of visits for the page that are loading.
+  const loadingParts = new Set();
+
+  /**
+   * Load a part of the page next to a visit, without what that visit already takes care of.
+   */
+  const load = (url, options) => router.visit(url, {
+    ...options,
+    async: true,
+    preserveScroll: true,
+    preserveState: true,
+    preserveErrors: true,
+    // Keeps the flash data of the page, without firing its event again.
+    deferredProps: true,
+  });
+
+  const loadMissing = () => {
+    for (const options of missing.splice(0)) {
+      // Without a modal, the page was loaded from its own URL.
+      if (currentPage().props.modal) {
+        load(window.location.href, {
+          ...options,
+          // Another modal opened over the page in the meantime. Its visit is about to succeed.
+          onCancel: () => missing.push(options),
+        });
+      }
+    }
+  };
+
+  const loadPart = (part) => load(part.url, {
+    ...part.options,
+    onCancelToken: ({ cancel }) => {
+      part.cancel = cancel;
+    },
+    onStart: (visit) => {
+      part.sentTo = visit.headers[BACKDROP_HEADER]?.url;
+      loadingParts.add(part);
+    },
+    onFinish: () => loadingParts.delete(part),
+  });
+
+  /**
+   * Cancel the parts that the visit loads with other data, such as the next filter, or an
+   * earlier answer could arrive after the one to this visit. The app can only cancel the visit
+   * that such a part belongs to until that one has its own answer.
+   */
+  const cancelOutdatedParts = (visit) => {
+    const names = namesOf(visit);
+
+    for (const part of loadingParts) {
+      const partNames = namesOf(part.options);
+
+      if (part.sentTo !== visit.headers[BACKDROP_HEADER].url && partNames.length > 0 && partNames.every((name) => names.includes(name))) {
+        part.cancel();
+      }
+    }
+  };
+
+  // Let the callbacks of the visit run first.
+  router.on('success', () => queueMicrotask(loadMissing));
+
+  // Not before the visit starts, since the app may still refuse it.
+  router.on('start', ({ detail: { visit } }) => {
+    if (visit.headers[BACKDROP_HEADER]) {
+      cancelOutdatedParts(visit);
+    }
+
+    if (visit[PAGE_PART]) {
+      loadPart(visit[PAGE_PART]);
+    }
+  });
+
+  router.on('finish', ({ detail: { visit } }) => {
+    if (visit.cancelled || visit.interrupted) {
+      visit[PAGE_PART]?.cancel?.();
+    }
+  });
+
+  return {
+    /**
+     * Send a visit to where its props come from. May return a function to call with the page
+     * that Inertia makes of the response.
+     */
+    request(visit) {
+      const page = currentPage();
+      const currentURL = window.location.href;
+      const { [BACKDROP_HEADER]: given, ...headers } = visit.headers;
+      const { ofPage, ofModal } = splitVisit(visit);
+      const reloads = isReload(visit, page, currentURL);
+
+      // Inertia follows a redirect to a URL with a fragment by a visit with all options of the
+      // one that led there, which already went to the page.
+      const isRedirected = given?.visitedURL !== undefined && given.visitedURL !== visit.url.href;
+      const givenURL = typeof given === 'string' ? given : undefined;
+
+      visit.headers = headers;
+      delete visit[PAGE_PART];
+
+      if (!ofPage || isRedirected) {
+        return
+      }
+
+      // This visit is only sent once, such as a form, so load what its response leaves out.
+      if (!reloads) {
+        return (nextPage) => askedOfPage.set(nextPage, ofPage)
+      }
+
+      if (ofModal) {
+        const { preserveUrl, replace, showProgress } = visit;
+
+        visit[PAGE_PART] = { url: visit.url.href, options: { ...ofPage, headers, preserveUrl, replace, showProgress } };
+        Object.assign(visit, ofModal);
+
+        return
+      }
+
+      const keepsPage = (nextPage) => nextPage.component === currentPage().component;
+
+      visit.headers = {
+        ...headers,
+        [BACKDROP_HEADER]: {
+          url: givenURL ?? urlOfBackdrop(visit, page, currentURL),
+          requestedAt: backdropURL(page),
+          visitedURL: visit.url.href,
+          // `<InfiniteScroll>` leaves the URL alone, for example.
+          preserveUrl: visit.preserveUrl || givenURL !== undefined,
+        },
+      };
+      visit.preserveScroll ||= keepsPage;
+      visit.preserveState ||= keepsPage;
+    },
+
+    /**
+     * Whether the page behind the modal gets the URL that a part of it was loaded from. Like on
+     * any page, later reloads only keep the data of a visit when it became a part of the URL.
+     */
+    movesPage: ({ url, requestedAt, preserveUrl }) => !preserveUrl
+      // A visit without data, such as for a slow deferred prop, says nothing about a filter
+      // that was applied since.
+      && (!isSameURL(url, requestedAt) || isSameURL(backdropURL(currentPage()), requestedAt)),
+
+    /**
+     * Look for props that the visit asked for, while the response of the modal leaves them
+     * out. With validation errors, nothing has changed. A shared prop counts as loaded, also
+     * when the page adds something to it: it may have a flash message, which is only sent once.
+     */
+    update(nextPage) {
+      const loaded = nextPage[LOADED];
+      const asked = askedOfPage.get(nextPage);
+
+      delete nextPage[LOADED];
+
+      if (!loaded || !asked || hasErrors(nextPage)) {
+        return
+      }
+
+      const isMissing = (name) => valueAt(loaded, name) === undefined;
+      const { except } = asked;
+      const leftOut = { only: asked.only.filter(isMissing), reset: asked.reset.filter(isMissing), except };
+
+      if (namesProps(asked) ? namesProps(leftOut) : except.includes('modal')) {
+        missing.push(leftOut);
+      }
+    },
+  }
+};
+
 let visits = [];
 
 /**
@@ -1467,13 +1840,21 @@ const defineLazily = (object, name, getValue) => {
  */
 const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
   const infiniteScroll = createInfiniteScroll({ router, page: currentPage });
+  const pageProps = createPageProps({ router, page: currentPage });
   const track = () => trackEntry(Boolean(currentPage()?.props.modal?.component));
 
   router.on('before', ({ detail: { visit } }) => {
-    visit.headers = modalHeaders(visit, currentPage(), window.location.href);
+    const onAnswer = pageProps.request(visit);
 
+    visit.headers = modalHeaders(visit, currentPage(), window.location.href);
     preserveByDefault(visit, currentPage);
+
+    if (onAnswer) {
+      whenAnswered(visit, onAnswer);
+    }
   });
+
+  sendToPages({ http, page: currentPage });
 
   http.onResponse((response) => {
     const page = currentPage();
@@ -1487,8 +1868,10 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
       defineLazily(response, 'data', () => {
         const latest = currentPage();
         const backdrop = page && page.component !== latest.component ? page : latest;
+        const answer = parse(data);
+        const { props } = answer;
 
-        return applyBackdrop(backdrop, parse(data), response.headers['x-inertia-modal-backdrop'])
+        return rememberLoaded(applyBackdrop(backdrop, answer), props)
       });
       response.headers['x-inertia'] = 'true';
     } else if ('x-inertia' in response.headers && page?.props.modal) {
@@ -1507,24 +1890,27 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
       nextPage.props.modal = newModal;
     }
 
-    // A visit may load a part of another page, such as the page behind the modal, while it
-    // stays at the URL of the modal. The modal is then still open.
     const leftOutAt = leftOutBy(nextPage.props.modal);
+    const part = takePartOfPage(nextPage);
 
     if (leftOutAt !== undefined) {
+      // A visit may load a part of another page while it stays at the URL of the modal. The
+      // modal is then still open.
       const staysOpen = nextPage.url === page.url && !isSameURL(leftOutAt, page.url)
         && nextPage.component === page.component;
 
       nextPage.props.modal = staysOpen ? page.props.modal : null;
     }
 
-    infiniteScroll.update(page, nextPage, Boolean(page.props.modal && !nextPage.props.modal));
+    if (part && page.props.modal) {
+      const isMoved = pageProps.movesPage(part);
 
-    // Like on any page, later reloads only keep the data of a visit when it became a part
-    // of the current URL. `<InfiniteScroll>` leaves the URL alone, for example.
-    if (nextPage.props.modal?.backdropURL && nextPage.url === page.url) {
-      nextPage.props.modal.backdropURL = backdropURL(page);
+      nextPage.url = isMoved ? followBackdrop(page.url, backdropURL(page), part.loadedFrom) : page.url;
+      nextPage.props.modal = isMoved ? moveBackdrop(page, part.loadedFrom) : page.props.modal;
     }
+
+    pageProps.update(nextPage);
+    infiniteScroll.update(page, nextPage, Boolean(page.props.modal && !nextPage.props.modal));
 
     // Inertia loads the component of the page now, before it shows the page. Loading the one
     // of the modal at the same time shows them together.

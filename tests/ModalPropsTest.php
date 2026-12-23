@@ -90,11 +90,9 @@ class ModalPropsTest extends TestCase
         ], [
             'X-Inertia' => true,
             'X-Inertia-Partial-Component' => 'Items',
-            'X-Inertia-Partial-Data' => 'late,modal.props.deferred,modal.props.optional',
-            'X-Inertia-Modal-Backdrop' => 'http://localhost/items?tab=page',
+            'X-Inertia-Partial-Data' => 'modal.props.deferred,modal.props.optional',
         ]);
 
-        $this->assertSame('page', $page['props']['late']);
         $this->assertSame(['deferred' => 'modal', 'optional' => 'modal'], $page['props']['modal']['props']);
     }
 

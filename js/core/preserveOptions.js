@@ -53,3 +53,21 @@ export const preserveByDefault = (visit, currentPage) => {
     visit.preserveState = preserveStateWhen(preserveState === 'errors' ? hasErrors : preserveState)
   }
 }
+
+/**
+ * Call back with the page that Inertia makes of the response to a visit. Its events do not
+ * tell which visit a page is from, while it asks a visit whether that page keeps its state.
+ */
+export const whenAnswered = (visit, callback) => {
+  const { preserveState } = visit
+
+  visit.preserveState = (page) => {
+    callback(page)
+
+    if (typeof preserveState === 'function') {
+      return preserveState(page)
+    }
+
+    return preserveState === 'errors' ? hasErrors(page) : preserveState
+  }
+}

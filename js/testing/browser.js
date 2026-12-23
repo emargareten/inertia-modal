@@ -179,13 +179,10 @@ class XMLHttpRequest {
       return later(() => this.onerror())
     }
 
-    const { header = 'x-inertia', status = 200, backdropURL, ...page } = response
+    const { header = 'x-inertia', headers = { [header]: true }, status = 200, ...page } = response
 
     this.status = status
-    this.responseHeaders = [
-      `${header}: true`,
-      ...(backdropURL ? [`x-inertia-modal-backdrop: ${backdropURL}`] : []),
-    ].join('\r\n')
+    this.responseHeaders = Object.entries(headers).map(([name, value]) => `${name}: ${value}`).join('\r\n')
     this.responseText = JSON.stringify(page)
 
     later(() => this.onload())

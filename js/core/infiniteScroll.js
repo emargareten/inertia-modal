@@ -1,5 +1,6 @@
 import { backdropURL, leftOutBy, valueAt } from './backdrop.js'
 import { BACKDROP_HEADER, MERGE_INTENT_HEADER } from './modalHeaders.js'
+import { partLoadedFrom } from './pageRequests.js'
 import { hasErrors } from './preserveOptions.js'
 
 const dataKey = (name) => `inertia:infinite-scroll-data:${name}`
@@ -33,7 +34,8 @@ const isSameList = (items, otherItems) => items.length === otherItems.length
  * Tells pages apart, not counting the modal over them.
  */
 const pageId = (page) => {
-  const { pathname } = new URL(leftOutBy(page.props.modal) ?? backdropURL(page), window.location.href)
+  const url = partLoadedFrom(page) ?? leftOutBy(page.props.modal) ?? backdropURL(page)
+  const { pathname } = new URL(url, window.location.href)
 
   return JSON.stringify([page.component, pathname])
 }

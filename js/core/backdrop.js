@@ -6,7 +6,10 @@ const PAGE_METADATA = ['scrollProps', 'deferredProps', 'sharedProps', 'onceProps
 // What tells Inertia to merge the props of a partial response into those on the screen.
 const MERGE_METADATA = ['mergeProps', 'prependProps', 'deepMergeProps', 'matchPropsOn']
 
-const isModalPath = (path) => typeof path === 'string' && (path === 'modal' || path.startsWith('modal.'))
+/**
+ * Whether the path of a prop is the modal or something in it.
+ */
+export const isModalPath = (path) => typeof path === 'string' && (path === 'modal' || path.startsWith('modal.'))
 
 /**
  * Metadata is a list of prop paths, or an object with such lists or with details
@@ -133,13 +136,21 @@ export const closeURL = ({ redirectURL, backdropURL: onScreen, openedOver, force
 }
 
 /**
+ * The modal of the page, after the page behind it was loaded from another URL, such as with a
+ * filter.
+ */
+export const moveBackdrop = (page, url) => ({
+  // Where the first of the modals opened, to tell whether the page behind it changed.
+  openedOver: backdropURL(page),
+  ...page.props.modal,
+  backdropURL: url,
+})
+
+/**
  * Turn the response of a modal into the page on the screen with the modal over it.
  * Changes and returns the response.
- *
- * `reloadedURL` is the URL that the props of the page behind the modal were loaded from,
- * if the response has any. It has the data of the visit, such as a new filter.
  */
-export const applyBackdrop = (currentPage, response, reloadedURL) => {
+export const applyBackdrop = (currentPage, response) => {
   const { modal } = response.props
   const currentModal = currentPage.props.modal
   const opensOtherModal = isOtherModal(currentModal, modal)
@@ -154,8 +165,7 @@ export const applyBackdrop = (currentPage, response, reloadedURL) => {
   if (modal || currentModal) {
     response.props.modal = {
       ...(modal ?? currentModal),
-      backdropURL: reloadedURL ?? backdropURL(currentPage),
-      // Where the first of the modals opened, to tell whether the page behind it changed.
+      backdropURL: backdropURL(currentPage),
       openedOver: currentModal?.openedOver ?? backdropURL(currentPage),
     }
   }

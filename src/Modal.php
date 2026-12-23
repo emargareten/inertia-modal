@@ -121,54 +121,13 @@ class Modal implements Responsable
             return false;
         }
 
-        return $this->isPartialVisit() ? ! $this->reloadsBackdrop() : ! $this->refreshBackdrop;
+        // The client loads single props of the page from the URL of that page.
+        return $this->isPartialVisit() || ! $this->refreshBackdrop;
     }
 
     protected function isPartialVisit(): bool
     {
         return (bool) request()->header(Header::PARTIAL_COMPONENT);
-    }
-
-    /**
-     * Whether a partial visit asks for props of the page behind the modal, such as its
-     * deferred props. Inertia requests these from the URL of the modal.
-     */
-    protected function reloadsBackdrop(): bool
-    {
-        $only = $this->partialHeaderValues(Header::PARTIAL_ONLY);
-
-        // Reloading everything with some exceptions includes the page, unlike opening a
-        // modal that way.
-        if ($only === []) {
-            return request()->header('X-Inertia-Modal-Reload')
-                || in_array('modal', $this->partialHeaderValues(Header::PARTIAL_EXCEPT), true);
-        }
-
-        return Arr::first($only, fn (string $path) => ! $this->isInModalResponse($path)) !== null;
-    }
-
-    /**
-     * Whether a response with only the modal has the whole prop, which is the case for the
-     * modal itself and for shared props. The page may add to a shared array, though, also
-     * to one that a closure or another object only turns into when Inertia resolves it.
-     */
-    protected function isInModalResponse(string $path): bool
-    {
-        $value = [...Arr::undot($this->sharedProps()), 'modal' => true];
-
-        foreach (explode('.', $path) as $name) {
-            if (! is_array($value)) {
-                return ! is_object($value);
-            }
-
-            if (! array_key_exists($name, $value)) {
-                return false;
-            }
-
-            $value = $value[$name];
-        }
-
-        return ! is_array($value) && ! is_object($value);
     }
 
     /**
@@ -210,29 +169,9 @@ class Modal implements Responsable
             return $backdrop->moveTo($this->resolveBaseURL(), request())->render();
         }
 
-        $url = $this->backdropURL();
-        $response = (new Backdrop(request(), $url, $this->modalProps(), isBase: $url === ($this->baseURL ?? null)))->render();
+        $url = Arr::last($this->redirects());
 
-        // The client has the page on the screen, so this only adds some props to it, unless
-        // the route of the page responds with anything else.
-        if ($this->isPartialVisit() && $response->headers->has(Header::INERTIA)) {
-            $response->headers->set('X-Inertia-Modal', 'true');
-            $response->headers->set('X-Inertia-Modal-Backdrop', $this->backdropURL());
-        }
-
-        return $response;
-    }
-
-    protected function backdropURL(): string
-    {
-        // A partial visit only adds props to the page on the screen. The client sends the
-        // URL of that page with the data of the visit, or without it when no modal is open.
-        if ($this->isPartialVisit()) {
-            $onScreen = request()->header('X-Inertia-Modal-Backdrop')
-                ?? Arr::last((new RedirectStack(request()))->urls());
-        }
-
-        return $onScreen ?? Arr::last($this->redirects());
+        return (new Backdrop(request(), $url, $this->modalProps(), isBase: $url === ($this->baseURL ?? null)))->render();
     }
 
     /**
