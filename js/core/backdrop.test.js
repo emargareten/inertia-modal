@@ -157,7 +157,7 @@ test('a partial reload does not request the deferred props of the page again', (
   assert.equal(page.deferredProps, undefined)
 })
 
-test('a partial reload keeps shared props that are excluded from modals', () => {
+test('a partial reload keeps shared props that the route of the modal does not have', () => {
   const page = applyBackdrop(pageWithModal({ sharedProps: ['auth'] }), partialResponse({ sharedProps: ['errors'] }))
 
   assert.deepEqual(page.sharedProps, ['auth', 'errors'])
@@ -171,7 +171,7 @@ test('modals remember the URL of the page beneath them', () => {
   assert.equal(backdropURL(applyBackdrop(first, modalResponse())), '/posts?page=2')
 })
 
-test('the server renders the last close URL beneath a modal that opened directly', () => {
+test('the page beneath a modal that opened directly is the last close URL', () => {
   const page = (modal) => ({ url: '/posts/1', props: { modal } })
 
   assert.equal(backdropURL(page({ redirectURL: '/posts' })), '/posts')

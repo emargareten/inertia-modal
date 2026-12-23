@@ -185,9 +185,8 @@ const isOtherModal = (current, modal) => Boolean(current && modal) && (
 );
 
 /**
- * The URL of the page on the screen, not counting the modal over it. The server
- * renders the last close URL as the backdrop when the modal did not open over a
- * page that was already on the screen.
+ * The URL of the page on the screen, not counting the modal over it. A modal that was opened
+ * directly shows over the last of its close URLs.
  */
 const backdropURL = ({ url, props: { modal } }) => modal
   ? modal.backdropURL ?? modal.redirectStack?.at(-1) ?? modal.redirectURL
@@ -277,8 +276,8 @@ const applyBackdrop = (currentPage, response) => {
   // The page may still list props of a modal that was closed by a partial visit.
   const replacesModal = opensOtherModal || !currentModal;
 
-  // Inertia merges a partial response into the page on the screen by itself, except
-  // for the shared props, which may be excluded from the responses of modals.
+  // Inertia merges a partial response into the page on the screen by itself, except for the
+  // names of the shared props, which may differ by route.
   if (!modal?.key) {
     response.sharedProps = mergeMetadata(currentPage.sharedProps, response.sharedProps);
 

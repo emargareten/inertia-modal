@@ -10,13 +10,13 @@
     "license": "MIT",
     "require": {
         "php": "^8.2",
-        "illuminate/support": "^11.0|^12.0|^13.0",
+        "illuminate/support": "^12.0|^13.0",
         "inertiajs/inertia-laravel": "^3.0.3"
     },
     "require-dev": {
         "larastan/larastan": "^3.1.0",
         "laravel/pint": "^1.21.0",
-        "orchestra/testbench": "^9.2|^10.0|^11.0",
+        "orchestra/testbench": "^10.0|^11.0",
         "phpunit/phpunit": "^11.5|^12.0"
     },
     "autoload": {

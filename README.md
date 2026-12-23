@@ -8,7 +8,7 @@
 Inertia Modal is a Laravel package that lets you implement backend-driven modal dialogs for Inertia apps. A modal feels like a part of the page it opens over, while it has its own route and URL: you can link to it, share it and open it directly.
 
 > [!NOTE]
-> This package supports Laravel 11+, PHP 8.2+ and Inertia v3, with Vue 3 or React 19. React needs Inertia 3.12 or newer. Import from `inertia-modal/vue` or `inertia-modal/react`. The examples use Vue; see [React](#react) for what differs.
+> This package supports Laravel 12+, PHP 8.2+ and Inertia v3, with Vue 3 or React 19. React needs Inertia 3.12 or newer. Import from `inertia-modal/vue` or `inertia-modal/react`. The examples use Vue; see [React](#react) for what differs.
 
 Upgrading from v3? Version 4 changes how modals open and close, so please read the [breaking changes](CHANGELOG.md) first.
 
@@ -95,9 +95,6 @@ createInertiaApp({
 Modals load like the pages of your app. To load them in another way, pass a `resolve` callback, such as `app.use(modal, { resolve: (name) => ... })`.
 
 If you use server-side rendering, add the plugin in `ssr.js` as well. Without it, the HTML of the server doesn't match what the browser renders, so Vue renders the whole page again.
-
-> [!NOTE]
-> `inertia-modal` is the same as `inertia-modal/vue`, so apps that import from it keep working.
 
 ### React
 
@@ -478,13 +475,11 @@ A modal keeps its state when it is reloaded, such as the input of a form.
 
 ### Shared props
 
-Responses of modals include your shared props. To leave out expensive ones that only the page behind the modal needs, publish the config file and add them to `exclude_shared_props`:
+Responses of modals include your shared props. Share expensive ones with Inertia's `shareOnce()`, so that no modal or page loads them again while the browser has them:
 
-```bash
-php artisan vendor:publish --provider="Emargareten\InertiaModal\InertiaModalServiceProvider"
+```php
+Inertia::shareOnce('countries', fn () => Country::all());
 ```
-
-A modal that is opened directly still gets all of them, since there is no page yet that has them.
 
 ### Testing modals
 

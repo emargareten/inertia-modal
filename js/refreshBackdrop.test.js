@@ -303,6 +303,50 @@ test('the page gets data that was flashed for the modal, and nothing old from be
   assert.equal(shows(), '<p>items Saved</p><dialog>/items/1</dialog>')
 })
 
+test('a prop that is shared once stays, and the server does not have to send it again', async () => {
+  let sent = 0
+
+  /** Answers like Laravel, which leaves out the prop when the browser says that it has it. */
+  const sharing = (respond) => (request) => {
+    const response = respond(request)
+    const isKnown = request.headers['x-inertia-except-once-props']?.split(',').includes('countries')
+
+    response.onceProps = { countries: { prop: 'countries', expiresAt: null } }
+    response.sharedProps = ['errors', 'countries']
+
+    if (!isKnown) {
+      sent++
+      response.props.countries = ['Italy']
+    }
+
+    return response
+  }
+  const countries = () => usePage().props.countries
+
+  responses[list] = sharing(listPage)
+  responses[item] = sharing((request) => modalResponse(request))
+  await startAt(`${list}?page=2`)
+  await visit(item)
+
+  assert.equal(shows(), '<p>items v3</p><dialog>/items/1</dialog>')
+  assert.deepEqual(countries(), ['Italy'])
+
+  await close()
+
+  assert.deepEqual(countries(), ['Italy'])
+  assert.equal(sent, 1)
+
+  // Like a full page load, where the browser has nothing yet.
+  const nothing = { onceProps: undefined, sharedProps: undefined, deferredProps: undefined, flash: undefined }
+
+  router.push({ ...nothing, ...responses[item]({ url: item, headers: { 'x-inertia-modal-direct': 'true' } }), header: undefined })
+  await settle()
+
+  assert.match(shows(), /^<p>items v\d<\/p><dialog>\/items\/1<\/dialog>$/)
+  assert.deepEqual(countries(), ['Italy'])
+  assert.equal(sent, 2)
+})
+
 test('the page loads its deferred props again', async () => {
   responses[list] = ({ url, headers }) => headers['x-inertia-partial-data']
     ? page('Items/Index', url, { stats: `stats ${version}` })
