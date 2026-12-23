@@ -42,7 +42,7 @@ class ModalBoundary extends Component {
   }
 
   componentDidCatch() {
-    forgetModal()
+    forgetModal(this.props.modal)
   }
 
   render() {
@@ -96,7 +96,7 @@ export const Modal = () => {
   // that waits for something itself from hiding the page.
   return createElement(
     ModalBoundary,
-    { key: modal.key, renders },
+    { key: modal.key, modal, renders },
     createElement(
       Suspense,
       { fallback: null },

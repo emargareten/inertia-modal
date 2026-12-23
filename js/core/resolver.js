@@ -53,8 +53,11 @@ export const loadModal = ({ key, component: name }, page) => {
 }
 
 /**
- * Forget the modal that loaded last, so that it loads again, such as after it crashed.
+ * Forget a modal that loaded, so that it loads again, such as after it crashed. The next
+ * modal may have loaded since then, and stays.
  */
-export const forgetModal = () => {
-  latest = undefined
+export const forgetModal = ({ key }) => {
+  if (latest?.key === key) {
+    latest = undefined
+  }
 }

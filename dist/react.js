@@ -67,10 +67,13 @@ const loadModal = ({ key, component: name }, page) => {
 };
 
 /**
- * Forget the modal that loaded last, so that it loads again, such as after it crashed.
+ * Forget a modal that loaded, so that it loads again, such as after it crashed. The next
+ * modal may have loaded since then, and stays.
  */
-const forgetModal = () => {
-  latest = undefined;
+const forgetModal = ({ key }) => {
+  if (latest?.key === key) {
+    latest = undefined;
+  }
 };
 
 let page;
@@ -849,7 +852,7 @@ class ModalBoundary extends Component {
   }
 
   componentDidCatch() {
-    forgetModal();
+    forgetModal(this.props.modal);
   }
 
   render() {
@@ -903,7 +906,7 @@ const Modal = () => {
   // that waits for something itself from hiding the page.
   return createElement(
     ModalBoundary,
-    { key: modal.key, renders },
+    { key: modal.key, modal, renders },
     createElement(
       Suspense,
       { fallback: null },
