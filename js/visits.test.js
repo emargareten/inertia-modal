@@ -1205,6 +1205,27 @@ test('a filter that was applied while a modal is open can go back to the value i
   assert.equal(useModal().show.value, true)
 })
 
+test('a refresh finds the modal at its latest URL, also when nothing but that changed', async () => {
+  const remembered = () => JSON.parse(window.sessionStorage.getItem('inertia-modal-open'))
+
+  await visit(item)
+  assert.equal(remembered().url, item)
+
+  // Such as a search in the modal with the same results. Inertia then keeps the modal it had.
+  const { modal } = currentPage().props
+
+  server.respond = (request) => partialModalPage(request, { props: { errors: {}, modal: { component: 'Dialog', props: {} } } })
+  await visit(`${item}?search=none`, { only: ['modal.props.item'], preserveState: true, replace: true })
+
+  assert.equal(currentPage().props.modal, modal)
+  assert.equal(tab.url, `${item}?search=none`)
+  assert.equal(remembered().url, tab.url)
+
+  server.respond = respond
+  await close()
+  assert.equal(remembered(), null)
+})
+
 describe('a modal at the path of its page', () => {
   const tasks = `${origin}/tasks`
   const edit = `${tasks}?edit=1`

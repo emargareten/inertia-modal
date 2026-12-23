@@ -396,6 +396,8 @@ Both methods accept a boolean.
 
 When a modal URL is opened directly, such as from a shared link or by a refresh, the modal shows first. The browser then loads its base URL, like any other page of your app, and shows that page behind the modal.
 
+After a refresh, the modal keeps the page that was behind it instead, also with a filter, and closes to the same page or modal as before. So does a modal that loads in full because a deploy changed your assets.
+
 The base URL can be another modal. The modal then opens over the page behind that other modal, and closes to the other modal first.
 
 When the base URL redirects, the page it leads to shows behind the modal. When it fails, such as for a user who may not see that page, or isn't an Inertia page, the browser leaves the modal and goes to the base URL.
@@ -424,9 +426,6 @@ router.visit('/tasks/5', { headers: { 'X-Inertia-Modal-Return': 'true' } })
 Up to 20 modals can be stacked this way. Each of them closes to the one it was opened from, and the first one to its page. When a link or form leads to a modal further down the stack, the modals above it are left out.
 
 The header has no effect when no modal is open, or when the new modal uses `forceBase()`.
-
-> [!NOTE]
-> The browser forgets the previous modal when the page is refreshed. The new modal then closes to its base URL.
 
 ### Modal props
 

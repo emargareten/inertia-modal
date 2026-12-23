@@ -1,4 +1,4 @@
-import { closeTask, expect, holdBack, taskList, taskPanel, test } from './example.js'
+import { closeTask, expect, holdBack, openTask, taskList, taskPanel, test } from './example.js'
 
 const isList = (url, request) => url.pathname === '/tasks' && 'x-inertia' in request.headers()
 
@@ -132,4 +132,97 @@ test('a message for a modal that is opened directly shows once the page is there
   await list.release()
 
   await expect(page.getByRole('status')).toHaveText('Task saved')
+})
+
+test('a refresh keeps the page and the modal beneath a modal', async ({ page }) => {
+  const dialog = page.getByRole('dialog', { name: 'Priya Raman' })
+  // Not by its role, since a dialog hides the page behind it from screen readers.
+  const people = page.getByText('Who’s doing what')
+
+  await page.goto('/people')
+  await page.getByRole('link', { name: 'Priya Raman' }).click()
+  await dialog.getByRole('link', { name: 'Open the doors' }).click()
+  await expect(taskPanel(page).getByRole('heading', { name: 'Open the doors' })).toBeVisible()
+
+  // Also a second time, when the modal was already opened directly.
+  for (let refreshes = 0; refreshes < 2; refreshes++) {
+    await page.reload()
+    await expect(taskPanel(page).getByRole('heading', { name: 'Open the doors' })).toBeVisible()
+    await expect(people).toBeVisible()
+    await expect(page).toHaveURL('/tasks/45')
+  }
+
+  await closeTask(page)
+  await expect(dialog.getByRole('heading', { name: 'Priya Raman' })).toBeVisible()
+  await expect(page).toHaveURL('/people/5')
+
+  await page.reload()
+  await expect(people).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL('/people')
+})
+
+test('a refresh keeps the filter of the page behind the modal', async ({ page }) => {
+  await page.goto('/tasks?search=doors')
+  await expect(taskList(page)).toHaveCount(1)
+  await openTask(page, 'Open the doors')
+  await page.reload()
+
+  await expect(taskPanel(page).getByRole('heading', { name: 'Open the doors' })).toBeVisible()
+  await expect(taskList(page)).toHaveCount(1)
+
+  // Another one, while the modal is open.
+  await page.getByLabel('Search tasks').fill('the')
+  await expect(taskList(page)).not.toHaveCount(1)
+
+  const count = await taskList(page).count()
+
+  await page.reload()
+  await expect(page.getByLabel('Search tasks')).toHaveValue('the')
+  await expect(taskList(page)).toHaveCount(count)
+  await closeTask(page)
+
+  await expect(page).toHaveURL(/\/tasks\?.*search=the/)
+  await expect(taskList(page)).toHaveCount(count)
+})
+
+test('a modal that loads in full after a deploy opens over the page on the screen', async ({ page }) => {
+  const dialog = page.getByRole('dialog', { name: 'Priya Raman' })
+  const isTask = (url) => url.pathname === '/tasks/45'
+
+  await page.goto('/people')
+  await page.getByRole('link', { name: 'Priya Raman' }).click()
+  await expect(dialog.getByRole('heading', { name: 'Priya Raman' })).toBeVisible()
+
+  await page.route(isTask, (route) => route.fulfill({
+    status: 409,
+    headers: { 'X-Inertia-Location': route.request().url(), 'X-Inertia-Version': 'new' },
+  }), { times: 1 })
+
+  const loaded = page.waitForEvent('load')
+
+  await dialog.getByRole('link', { name: 'Open the doors' }).click()
+  await loaded
+
+  await expect(taskPanel(page).getByRole('heading', { name: 'Open the doors' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Who’s doing what' })).toBeVisible()
+  await closeTask(page)
+  await expect(dialog.getByRole('heading', { name: 'Priya Raman' })).toBeVisible()
+})
+
+test('a modal forgets the page behind it when that no longer loads', async ({ page }) => {
+  await page.goto('/people')
+  await page.getByRole('link', { name: 'Priya Raman' }).click()
+  await page.getByRole('dialog').getByRole('link', { name: 'Open the doors' }).click()
+  await expect(taskPanel(page).getByRole('heading', { name: 'Open the doors' })).toBeVisible()
+
+  await page.route('/people', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Please sign in</h1>' }))
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Please sign in' })).toBeVisible()
+
+  await page.goto('/tasks/45')
+  await expect(taskPanel(page).getByRole('heading', { name: 'Open the doors' })).toBeVisible()
+  await expect(taskList(page)).toHaveCount(15)
 })

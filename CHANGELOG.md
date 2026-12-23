@@ -16,6 +16,7 @@ All notable changes to `inertia-modal` will be documented in this file.
   - The first response has the component of the modal as its page, so the `resolve` callback of `createInertiaApp()` has to find your modals too. Tests that check the page behind a modal have to request the URL of that page.
   - With server-side rendering, the server renders the modal instead of the page behind it.
   - When the base URL redirects, the modal stays open over the page it leads to.
+  - A refresh keeps the page that was behind the modal and the modals beneath it, instead of going back to the base URL. So does the full page load after a deploy changed the assets.
   - When the modal and the page behind it both set a title with `<Head>`, the browser shows the one of the page.
 - With server-side rendering, the server needs the Vue plugin or React's `setupModal()` as well, such as in `ssr.js`. Without it, Vue renders the whole page again in the browser.
 - In React, `setupModal()` takes the element of the app and returns the one to render: `setupModal(<App {...props} />)` instead of `setupModal({ page: props.initialPage })`. It requires Inertia 3.12.

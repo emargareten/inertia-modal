@@ -1,6 +1,8 @@
 import { addPage, backdropURL } from './backdrop.js'
 import { BACKDROP_HEADER, DIRECT_HEADER } from './modalHeaders.js'
+import { forgetModal } from './rememberedModal.js'
 import { parse, readLazily } from './response.js'
+import { readStored, store } from './storage.js'
 import { isSameURL, onThisOrigin } from './url.js'
 
 // Otherwise modals that lead to each other as the page behind them would keep loading.
@@ -48,16 +50,8 @@ const needsNewAssets = ({ status, headers }, page) => {
 
   const reloaded = `${version} ${page.url}`
 
-  try {
-    const isReloaded = window.sessionStorage.getItem(STORAGE_KEY) === reloaded
-
-    window.sessionStorage.setItem(STORAGE_KEY, reloaded)
-
-    return !isReloaded
-  } catch {
-    // Without storage, there is no telling whether it was reloaded.
-    return false
-  }
+  // Without storage, there is no telling whether it was reloaded.
+  return readStored(STORAGE_KEY) !== reloaded && store(STORAGE_KEY, reloaded)
 }
 
 /**
@@ -111,6 +105,9 @@ const scrollBackTo = ({ documentScrollPosition, scrollRegions }) => window.reque
 export const createDirectOpen = ({ router, page: currentPage, onModalChange }) => {
   let loading
 
+  // The modal whose page did not load, and the URL of that page, which the browser goes to.
+  let failed = {}
+
   // Inertia already restores these after a refresh or going back, while there is nothing to
   // scroll yet, and forgets the ones of the scroll regions with the next visit.
   let positions = scrollPositions()
@@ -118,6 +115,13 @@ export const createDirectOpen = ({ router, page: currentPage, onModalChange }) =
   // When the user comes back from another site, Inertia replaces the first page by the one in
   // the history, which may have the page behind the modal, and then reports it.
   let isFirstPage = true
+
+  /**
+   * Whether the browser is leaving the modal on the screen for a page that failed to load. The
+   * modal may still change until then, such as by its deferred props.
+   */
+  const isLeaving = () => isDirect(currentPage()) && failed.key === currentPage().props.modal.key
+    && failed.url === backdropURL(currentPage())
 
   const isWaitingFor = (url) => isDirect(currentPage()) && backdropURL(currentPage()) === url
 
@@ -180,9 +184,15 @@ export const createDirectOpen = ({ router, page: currentPage, onModalChange }) =
             // the same as without the modal. This has no answer for Inertia, since the browser
             // leaves the page.
             if (isWaitingFor(url)) {
-              needsNewAssets(response, currentPage())
-                ? window.location.reload()
-                : window.location.replace(onThisOrigin(url))
+              failed = { url, key: currentPage().props.modal.key }
+
+              if (needsNewAssets(response, currentPage())) {
+                window.location.reload()
+              } else {
+                // Or the modal would lead here again the next time.
+                forgetModal()
+                window.location.replace(onThisOrigin(url))
+              }
             }
 
             finish(request)
@@ -212,7 +222,7 @@ export const createDirectOpen = ({ router, page: currentPage, onModalChange }) =
   }
 
   const update = () => {
-    if (isFirstPage) {
+    if (isFirstPage || isLeaving()) {
       return
     }
 
@@ -240,6 +250,8 @@ export const createDirectOpen = ({ router, page: currentPage, onModalChange }) =
   onModalChange(updateSoon)
 
   return {
+    isLeaving,
+
     /**
      * Whether the visit loads the page behind the modal.
      */

@@ -1,18 +1,13 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
-import { Window } from 'happy-dom'
+import { test } from 'node:test'
 import { origin, server } from './testing/browser.js'
 
 // Its own app, since the app of the other tests has a resolve option for modals. Inertia
-// looks for a browser while it loads, so it comes after the fake one. React renders into a
-// document of its own.
+// looks for a browser while it loads, so it comes after the fake one.
 const { App, createInertiaApp, router } = await import('@inertiajs/react')
 const { createElement: h } = await import('react')
-const { createRoot } = await import('react-dom/client')
 const { setupModal, useModal } = await import('./react/index.js')
-
-const container = new Window().document.createElement('div')
-const root = createRoot(container)
+const { container, root, shows } = await import('./testing/reactRenderer.js')
 
 const resolved = []
 
@@ -27,19 +22,6 @@ const themes = { light: themed('light'), dark: themed('dark') }
 
 /** Takes a moment, like `import()` does, also for a file that it loaded before. */
 const load = (component) => new Promise((resolve) => setTimeout(() => resolve(component)))
-
-/** Wait until the page and the modal are on the screen, as React and Inertia work in the background. */
-const shows = async (html) => {
-  for (let tries = 0; container.innerHTML !== html; tries++) {
-    assert.ok(tries < 200, `Timed out with ${container.innerHTML}`)
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-}
-
-after(() => {
-  root.unmount()
-  router.flushAll()
-})
 
 test('modals load with the resolve callback of the Inertia app', async () => {
   let requested

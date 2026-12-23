@@ -1,6 +1,7 @@
 import { App, http, router, usePage } from '@inertiajs/vue3'
 import { cloneVNode, getCurrentInstance, h, inject, isVNode, toRaw, watch } from 'vue'
 import { isDirect } from '../core/directOpen.js'
+import { restoreModal } from '../core/rememberedModal.js'
 import { setResolver } from '../core/resolver.js'
 import { followVisits } from '../core/visits.js'
 import { Modals } from './Modals.js'
@@ -23,6 +24,11 @@ const renderModals = () => {
 
   App.setup = (props, context) => {
     const options = inject(MODALS, null)
+
+    if (options && typeof window !== 'undefined') {
+      restoreModal(props.initialPage)
+    }
+
     const renderPage = setup(props, context)
 
     if (!options) {

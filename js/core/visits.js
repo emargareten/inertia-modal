@@ -7,6 +7,7 @@ import { createPageProps, followBackdrop, rememberLoaded } from './pageProps.js'
 import { sendToPages, takePartOfPage } from './pageRequests.js'
 import { flushModals, rememberPrefetched } from './prefetchedModals.js'
 import { preserveByDefault, whenAnswered } from './preserveOptions.js'
+import { rememberModal } from './rememberedModal.js'
 import { loadModal } from './resolver.js'
 import { parse, readLazily } from './response.js'
 import { isSamePath, isSameURL } from './url.js'
@@ -32,7 +33,13 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
   const infiniteScroll = createInfiniteScroll({ router, page: currentPage })
   const pageProps = createPageProps({ router, page: currentPage })
   const directOpen = createDirectOpen({ router, page: currentPage, onModalChange })
-  const track = () => trackEntry(Boolean(currentPage()?.props.modal?.component))
+  const track = () => {
+    trackEntry(Boolean(currentPage()?.props.modal?.component))
+
+    if (!directOpen.isLeaving()) {
+      rememberModal(currentPage())
+    }
+  }
 
   router.on('before', ({ detail: { visit } }) => {
     if (directOpen.isLoading(visit)) {
@@ -120,9 +127,11 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
     }
   })
 
-  // Inertia fires no event when a visit replaces a history entry, while the modal
-  // does not change when a reload of its backdrop adds one.
+  // No event tells about every change: Inertia only reports a visit that adds a history entry
+  // with `navigate`, and the modal stays the same when only its URL changes, or its backdrop.
   router.on('navigate', track)
+  router.on('success', track)
+  router.on('clientVisit', track)
   onModalChange(track)
 
   router.on('navigate', forgetNewModals)

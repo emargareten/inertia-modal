@@ -1,6 +1,7 @@
 import { App, http, router } from '@inertiajs/react'
 import { cloneElement, createElement, Fragment, StrictMode } from 'react'
 import { isDirect } from '../core/directOpen.js'
+import { restoreModal } from '../core/rememberedModal.js'
 import { setResolver } from '../core/resolver.js'
 import { followVisits } from '../core/visits.js'
 import { Modals } from './Modals.js'
@@ -34,6 +35,8 @@ export const setupModal = (app, { wrapper, resolve } = {}) => {
 
   // A server sets up the app for every page it renders, but never visits one.
   if (typeof window !== 'undefined') {
+    restoreModal(initialPage)
+
     if (loaded) {
       startWith(initialPage.props.modal)
     }

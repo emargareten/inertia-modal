@@ -632,6 +632,19 @@ test('a page behind the modal that fails, or is not an Inertia page, loads in fu
 
   assert.deepEqual(tab.loaded, [item])
 
+  // The modal changes while the browser is leaving for a page that failed.
+  responses[list] = () => ({ ...page('Error', list), status: 403 })
+  tab.loaded.length = 0
+  await open(item)
+  router.replaceProp('modal.props.title', 'changed')
+  await settle()
+
+  assert.deepEqual(tab.loaded, [list])
+  assert.equal(window.sessionStorage.getItem('inertia-modal-open'), 'null')
+
+  responses[list] = () => ({ headers: { 'x-inertia-location': list, 'x-inertia-version': 'new' }, status: 409 })
+  tab.loaded.splice(0, Infinity, item)
+
   // A cache still has the modal with the assets from before, so don't load it again.
   await open(item)
 

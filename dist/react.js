@@ -421,6 +421,8 @@ const DIRECT_HEADER = 'X-Inertia-Modal-Direct';
 const MERGE_INTENT_HEADER = 'X-Inertia-Infinite-Scroll-Merge-Intent';
 
 const RETURN_HEADER = 'x-inertia-modal-return';
+
+// Where the modal goes when it closes, and the close URLs of the modals beneath it.
 const REDIRECT_HEADER = 'X-Inertia-Modal-Redirect';
 const STACK_HEADER = 'X-Inertia-Modal-Redirect-Stack';
 
@@ -501,6 +503,119 @@ const modalHeaders = (visit, page, currentURL) => {
   return headers
 };
 
+/**
+ * Read what was kept in the session storage, which outlives a full page load in the same tab.
+ */
+const readStored = (key) => {
+  try {
+    return JSON.parse(window.sessionStorage.getItem(key)) ?? undefined
+  } catch {
+    return undefined
+  }
+};
+
+/**
+ * Keep a value in the session storage. Returns whether that worked, since the browser may not
+ * allow it.
+ */
+const store = (key, value) => {
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify(value ?? null));
+
+    return true
+  } catch {
+    return false
+  }
+};
+
+const STORAGE_KEY$2 = 'inertia-modal-open';
+const NEXT_STORAGE_KEY = 'inertia-modal-next';
+
+const isAtURL = (remembered) => Boolean(remembered) && isSameURL(remembered.url, window.location.href);
+
+/**
+ * Remember where the modal on the screen closes to and what is behind it, for when the browser
+ * loads its URL again, such as with a refresh. The server then only knows its base URL.
+ */
+const rememberModal = (page) => {
+  const modal = page?.props.modal;
+
+  if (!modal?.component) {
+    return forgetModal$1()
+  }
+
+  // The modal did open without a full page load, or again.
+  if (isAtURL(readStored(NEXT_STORAGE_KEY))) {
+    store(NEXT_STORAGE_KEY, undefined);
+  }
+
+  store(STORAGE_KEY$2, {
+    url: window.location.href,
+    redirects: [modal.redirectURL, ...modal.redirectStack ?? []],
+    backdropURL: backdropURL(page),
+    openedOver: modal.openedOver ?? backdropURL(page),
+  });
+};
+
+const forgetModal$1 = () => store(STORAGE_KEY$2, undefined);
+
+/**
+ * Remember the same for a modal that is about to open with a full page load, since the assets of
+ * the app changed. The request has the URLs that it would have closed to. The modal on the screen
+ * is still remembered as well, since the browser stays there when the URL is a download.
+ */
+const rememberNextModal = (page, location, headers) => {
+  // Such as to log in at another site.
+  if (new URL(location, window.location.href).host !== window.location.host) {
+    return
+  }
+
+  const url = onThisOrigin(location);
+  const redirects = [headers[REDIRECT_HEADER], ...JSON.parse(headers[STACK_HEADER] ?? '[]')];
+  // A modal can lead to one of the modals beneath it, which only closes to the ones beneath that.
+  const beneath = redirects.slice(redirects.findIndex((redirect) => isSameURL(redirect, url)) + 1);
+
+  if (beneath.length > 0) {
+    store(NEXT_STORAGE_KEY, {
+      url,
+      redirects: beneath,
+      backdropURL: backdropURL(page),
+      openedOver: page.props.modal?.openedOver ?? backdropURL(page),
+    });
+  }
+};
+
+const takeRemembered = () => {
+  const remembered = [NEXT_STORAGE_KEY, STORAGE_KEY$2].map(readStored).find(isAtURL);
+
+  store(NEXT_STORAGE_KEY, undefined);
+
+  return remembered
+};
+
+/**
+ * Give the modal of the first page the URLs that it had before the browser loaded it in full.
+ * Changes the page, so call this before the app mounts: a modal may close as soon as it does.
+ */
+const restoreModal = (page) => {
+  const remembered = takeRemembered();
+  const { modal } = page.props;
+
+  if (!remembered || !modal?.direct || modal.backdropURL) {
+    return
+  }
+
+  const { redirects: [redirectURL, ...redirectStack], backdropURL, openedOver } = remembered;
+
+  page.props.modal = {
+    ...modal,
+    // The server decides on the URL that a modal with `forceBase()` closes to.
+    ...(!modal.forceBase && { redirectURL, ...(redirectStack.length > 0 && { redirectStack }) }),
+    backdropURL,
+    openedOver,
+  };
+};
+
 const reviveBigInteger = (key, value) => typeof value?.$bigint === 'string' ? BigInt(value.$bigint) : value;
 
 /**
@@ -576,16 +691,8 @@ const needsNewAssets = ({ status, headers }, page) => {
 
   const reloaded = `${version} ${page.url}`;
 
-  try {
-    const isReloaded = window.sessionStorage.getItem(STORAGE_KEY$1) === reloaded;
-
-    window.sessionStorage.setItem(STORAGE_KEY$1, reloaded);
-
-    return !isReloaded
-  } catch {
-    // Without storage, there is no telling whether it was reloaded.
-    return false
-  }
+  // Without storage, there is no telling whether it was reloaded.
+  return readStored(STORAGE_KEY$1) !== reloaded && store(STORAGE_KEY$1, reloaded)
 };
 
 /**
@@ -639,6 +746,9 @@ const scrollBackTo = ({ documentScrollPosition, scrollRegions }) => window.reque
 const createDirectOpen = ({ router, page: currentPage, onModalChange }) => {
   let loading;
 
+  // The modal whose page did not load, and the URL of that page, which the browser goes to.
+  let failed = {};
+
   // Inertia already restores these after a refresh or going back, while there is nothing to
   // scroll yet, and forgets the ones of the scroll regions with the next visit.
   let positions = scrollPositions();
@@ -646,6 +756,13 @@ const createDirectOpen = ({ router, page: currentPage, onModalChange }) => {
   // When the user comes back from another site, Inertia replaces the first page by the one in
   // the history, which may have the page behind the modal, and then reports it.
   let isFirstPage = true;
+
+  /**
+   * Whether the browser is leaving the modal on the screen for a page that failed to load. The
+   * modal may still change until then, such as by its deferred props.
+   */
+  const isLeaving = () => isDirect(currentPage()) && failed.key === currentPage().props.modal.key
+    && failed.url === backdropURL(currentPage());
 
   const isWaitingFor = (url) => isDirect(currentPage()) && backdropURL(currentPage()) === url;
 
@@ -708,9 +825,15 @@ const createDirectOpen = ({ router, page: currentPage, onModalChange }) => {
             // the same as without the modal. This has no answer for Inertia, since the browser
             // leaves the page.
             if (isWaitingFor(url)) {
-              needsNewAssets(response, currentPage())
-                ? window.location.reload()
-                : window.location.replace(onThisOrigin(url));
+              failed = { url, key: currentPage().props.modal.key };
+
+              if (needsNewAssets(response, currentPage())) {
+                window.location.reload();
+              } else {
+                // Or the modal would lead here again the next time.
+                forgetModal$1();
+                window.location.replace(onThisOrigin(url));
+              }
             }
 
             finish(request);
@@ -740,7 +863,7 @@ const createDirectOpen = ({ router, page: currentPage, onModalChange }) => {
   };
 
   const update = () => {
-    if (isFirstPage) {
+    if (isFirstPage || isLeaving()) {
       return
     }
 
@@ -768,6 +891,8 @@ const createDirectOpen = ({ router, page: currentPage, onModalChange }) => {
   onModalChange(updateSoon);
 
   return {
+    isLeaving,
+
     /**
      * Whether the visit loads the page behind the modal.
      */
@@ -898,7 +1023,16 @@ const sendToPages = ({ http, page: currentPage }) => {
     const { [BACKDROP_HEADER]: part, ...headers } = config.headers ?? {};
 
     if (!part) {
-      return client.request(config)
+      return client.request(config).catch((error) => {
+        const location = error.response?.headers[LOCATION_HEADER];
+
+        // Inertia is about to load this URL in full. It ignores the answer to a prefetch.
+        if (location && headers[REDIRECT_HEADER] && headers.Purpose !== 'prefetch') {
+          rememberNextModal(currentPage(), location, headers);
+        }
+
+        throw error
+      })
     }
 
     const send = (url) => client.request({ ...config, url: onThisOrigin(url), headers: { ...headers, ...part.headers } });
@@ -1458,23 +1592,10 @@ if (typeof window !== 'undefined') {
 // Tells which pages are in the history of the browser (Navigation API).
 const canReadHistory = () => Boolean(window.navigation?.currentEntry);
 
-// The keys of the history entries that show a modal. Kept in the session storage,
-// since history entries outlive a page refresh.
-const readModalEntries = () => {
-  try {
-    return JSON.parse(window.sessionStorage.getItem(STORAGE_KEY)) || []
-  } catch {
-    return []
-  }
-};
-
-const writeModalEntries = (keys) => {
-  try {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(keys));
-  } catch {
-    // Without storage, only the entry right before the modal can be recognized.
-  }
-};
+// The keys of the history entries that show a modal. Kept in the session storage, since history
+// entries outlive a page refresh. Without it, only the entry right before the modal can be
+// recognized.
+const readModalEntries = () => readStored(STORAGE_KEY) ?? [];
 
 /**
  * Remember whether the current history entry shows a modal.
@@ -1494,7 +1615,7 @@ const trackEntry = (hasModal) => {
   const existing = window.navigation.entries().map((entry) => entry.key);
   const others = tracked.filter((other) => other !== key && existing.includes(other));
 
-  writeModalEntries(hasModal ? [...others, key] : others);
+  store(STORAGE_KEY, hasModal ? [...others, key] : others);
 };
 
 /**
@@ -1977,7 +2098,13 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
   const infiniteScroll = createInfiniteScroll({ router, page: currentPage });
   const pageProps = createPageProps({ router, page: currentPage });
   const directOpen = createDirectOpen({ router, page: currentPage, onModalChange });
-  const track = () => trackEntry(Boolean(currentPage()?.props.modal?.component));
+  const track = () => {
+    trackEntry(Boolean(currentPage()?.props.modal?.component));
+
+    if (!directOpen.isLeaving()) {
+      rememberModal(currentPage());
+    }
+  };
 
   router.on('before', ({ detail: { visit } }) => {
     if (directOpen.isLoading(visit)) {
@@ -2065,9 +2192,11 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
     }
   });
 
-  // Inertia fires no event when a visit replaces a history entry, while the modal
-  // does not change when a reload of its backdrop adds one.
+  // No event tells about every change: Inertia only reports a visit that adds a history entry
+  // with `navigate`, and the modal stays the same when only its URL changes, or its backdrop.
   router.on('navigate', track);
+  router.on('success', track);
+  router.on('clientVisit', track);
   onModalChange(track);
 
   router.on('navigate', forgetNewModals);
@@ -2433,6 +2562,8 @@ const setupModal = (app, { wrapper, resolve } = {}) => {
 
   // A server sets up the app for every page it renders, but never visits one.
   if (typeof window !== 'undefined') {
+    restoreModal(initialPage);
+
     if (loaded) {
       startWith(initialPage.props.modal);
     }
