@@ -11,12 +11,23 @@ All notable changes to `inertia-modal` will be documented in this file.
 ### Changed
 
 - Modals render after the page, outside its layout. Remove `<Modal />` from your layout, which no longer has to be persistent. Modals don't get what the layout provides anymore: pass that as the `wrapper`.
+  - A modal in a `<Teleport>` or portal needs a target outside the layout, such as `body` or an element in your root template. The layout is not there yet when a modal is opened directly.
+- A modal that is opened directly, such as from a shared link or by a refresh, shows first. The browser then loads its base URL and shows that page behind it, instead of the server rendering both in one response.
+  - The first response has the component of the modal as its page, so the `resolve` callback of `createInertiaApp()` has to find your modals too. Tests that check the page behind a modal have to request the URL of that page.
+  - With server-side rendering, the server renders the modal instead of the page behind it.
+  - When the base URL redirects, the modal stays open over the page it leads to.
+  - When the modal and the page behind it both set a title with `<Head>`, the browser shows the one of the page.
 - With server-side rendering, the server needs the Vue plugin or React's `setupModal()` as well, such as in `ssr.js`. Without it, Vue renders the whole page again in the browser.
 - In React, `setupModal()` takes the element of the app and returns the one to render: `setupModal(<App {...props} />)` instead of `setupModal({ page: props.initialPage })`. It requires Inertia 3.12.
 - Props of the page behind an open modal load from the URL of that page, through its own route and middleware, instead of through the modal.
 - A filter of the page behind a modal no longer ends up in the URL of the modal, or in the history, unless that URL already has the same parameter. To clear one, send an empty value instead of `undefined`.
 - A visit that names props of both the modal and the page behind it loads them in separate requests. For a form, the props of the page arrive after its `onSuccess` callback runs.
 - A reload with `except` loads the modal, the page behind it or both, depending on whose props it names.
+
+### Fixed
+
+- Fixed the live props of the page behind a modal no longer updating once a modal opens.
+- Fixed `useModal()` in Vue giving the modal of another request on a server that renders several pages at the same time.
 
 ## [v4.4.0](https://github.com/emargareten/inertia-modal/compare/v4.3.1...v4.4.0) - 2026-12-23
 

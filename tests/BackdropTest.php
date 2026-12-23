@@ -22,6 +22,7 @@ class BackdropTest extends TestCase
         parent::setUp();
 
         app(Kernel::class)->pushMiddleware(ConvertEmptyStringsToNull::class);
+        $this->withServerVariables(['HTTP_X_INERTIA' => 'true']);
 
         $this->routes(function () {
             Route::get('items', fn () => Inertia::render('Items', [
@@ -36,12 +37,12 @@ class BackdropTest extends TestCase
             Route::get('items/1', fn () => Inertia::modal('Item', [
                 'id' => 1,
                 'history' => Inertia::defer(fn () => 'history'),
-            ])->baseURL('/items?status=open'));
+            ])->refreshBackdrop()->baseURL('/items?status=open'));
 
-            Route::get('tasks/5', fn () => Inertia::modal('Task', ['id' => 5])->baseURL('/items/1'));
-            Route::get('tasks/5/forced', fn () => Inertia::modal('Task', ['id' => 5])->baseURL('/items/1')->forceBase());
+            Route::get('tasks/5', fn () => Inertia::modal('Task', ['id' => 5])->refreshBackdrop()->baseURL('/items/1'));
+            Route::get('tasks/5/forced', fn () => Inertia::modal('Task', ['id' => 5])->refreshBackdrop()->baseURL('/items/1')->forceBase());
             Route::get('tasks/5/refreshed', fn () => Inertia::modal('Task', ['id' => 5])
-                ->baseURL('/items/1')
+                ->refreshBackdrop()->baseURL('/items/1')
                 ->forceBase()
                 ->refreshBackdrop());
         });
@@ -53,11 +54,11 @@ class BackdropTest extends TestCase
     }
 
     /**
-     * Get the page that a direct visit renders.
+     * Get the page that is rendered with the modal.
      */
     private function page(TestResponse $response): array
     {
-        return $response->assertSuccessful()->viewData('page');
+        return $response->assertSuccessful()->json();
     }
 
     private function partialVisit(string $url, string $only, array $headers = []): TestResponse
@@ -152,7 +153,7 @@ class BackdropTest extends TestCase
 
     public function test_empty_query_parameters_of_the_page_become_null()
     {
-        $this->routes(fn () => Route::get('empty', fn () => Inertia::modal('Item')->baseURL('/items?status=')));
+        $this->routes(fn () => Route::get('empty', fn () => Inertia::modal('Item')->refreshBackdrop()->baseURL('/items?status=')));
 
         $this->assertSame('none', $this->page($this->get('/empty'))['props']['status']);
     }
@@ -163,7 +164,7 @@ class BackdropTest extends TestCase
             Route::get('facade', function () {
                 RequestFacade::path();
 
-                return Inertia::modal('Item')->baseURL('/items?status=open');
+                return Inertia::modal('Item')->refreshBackdrop()->baseURL('/items?status=open');
             });
         });
 
@@ -178,7 +179,7 @@ class BackdropTest extends TestCase
     {
         $this->routes(function () {
             Route::get('public', fn () => Inertia::render('Public'));
-            Route::get('public/1', fn () => Inertia::modal('Item')->baseURL('/public'));
+            Route::get('public/1', fn () => Inertia::modal('Item')->refreshBackdrop()->baseURL('/public'));
         }, [Middleware::class]);
 
         $this->assertSame('Public', $this->page($this->get('/public/1'))['component']);
@@ -191,7 +192,7 @@ class BackdropTest extends TestCase
                 session(['visits' => 2]);
                 session()->flash('saved', 'yes');
 
-                return Inertia::modal('Item')->baseURL('/items');
+                return Inertia::modal('Item')->refreshBackdrop()->baseURL('/items');
             });
             Route::get('session', fn () => ['visits' => session('visits'), 'saved' => session('saved'), 'note' => session('note')]);
             Route::get('flash', function () {
@@ -214,7 +215,7 @@ class BackdropTest extends TestCase
             Route::get('cookies', fn (Request $request) => Inertia::render('Cookies', ['last' => $request->cookie('last')])
                 ->toResponse($request)
                 ->withCookie(cookie('last', 'value')));
-            Route::get('cookies/1', fn () => Inertia::modal('Item')->baseURL('/cookies'));
+            Route::get('cookies/1', fn () => Inertia::modal('Item')->refreshBackdrop()->baseURL('/cookies'));
         }, [EncryptCookies::class, StartSession::class, Middleware::class]);
 
         $cookie = $this->get('/cookies/1')->headers->getCookies()[0];
@@ -234,7 +235,7 @@ class BackdropTest extends TestCase
         $this->routes(fn () => Route::get('custom/1', function () {
             session(['visits' => 2]);
 
-            return Inertia::modal('Item')->baseURL('/custom');
+            return Inertia::modal('Item')->refreshBackdrop()->baseURL('/custom');
         }), [EncryptCookies::class, StartSession::class, Middleware::class]);
 
         $cookie = encrypt(CookieValuePrefix::create('name', app('encrypter')->getKey()).'Taylor', false);
@@ -250,8 +251,8 @@ class BackdropTest extends TestCase
 
         $this->routes(function () {
             Route::get('admin/users', fn () => Inertia::render('Users', ['users' => ['Taylor']]));
-            Route::get('admin/users/1', fn () => Inertia::modal('User')->baseURL('/admin/users'));
-            Route::get('notes/9', fn () => Inertia::modal('Note')->baseURL('/admin/users'));
+            Route::get('admin/users/1', fn () => Inertia::modal('User')->refreshBackdrop()->baseURL('/admin/users'));
+            Route::get('notes/9', fn () => Inertia::modal('Note')->refreshBackdrop()->baseURL('/admin/users'));
             Route::get('notes/9/refreshed', fn () => Inertia::modal('Note')->baseURL('/items')->refreshBackdrop());
         });
 
@@ -307,7 +308,7 @@ class BackdropTest extends TestCase
 
         $this->routes(function () {
             Route::get('cookie', fn (Request $request) => Inertia::render('Cookie', ['name' => $request->cookie('name')]));
-            Route::get('cookie/1', fn () => Inertia::modal('Item')->baseURL('/cookie'));
+            Route::get('cookie/1', fn () => Inertia::modal('Item')->refreshBackdrop()->baseURL('/cookie'));
         });
 
         $cookie = encrypt(CookieValuePrefix::create('name', app('encrypter')->getKey()).'Taylor', false);
@@ -319,7 +320,7 @@ class BackdropTest extends TestCase
     {
         $this->routes(function () {
             Route::get('status', [StatusController::class, 'index']);
-            Route::get('status/1', fn () => Inertia::modal('Item')->baseURL('/status?status=open'));
+            Route::get('status/1', fn () => Inertia::modal('Item')->refreshBackdrop()->baseURL('/status?status=open'));
         });
 
         $this->assertSame('open', $this->page($this->get('/status/1?status=closed'))['props']['status']);
@@ -329,7 +330,7 @@ class BackdropTest extends TestCase
     {
         $this->routes(fn () => Route::get('tasks/{task}/subtask', fn (string $task) => Inertia::modal('Task', [
             'task' => fn () => request()->route('task'),
-        ])->baseURL($task === '3' ? '/items?status=open' : '/tasks/3/subtask')));
+        ])->refreshBackdrop()->baseURL($task === '3' ? '/items?status=open' : '/tasks/3/subtask')));
 
         $page = $this->page($this->get('/tasks/7/subtask'));
 
@@ -342,8 +343,8 @@ class BackdropTest extends TestCase
     {
         $this->routes(function () {
             Route::get('posts-list', fn () => Inertia::render('Posts'));
-            Route::get('inner', fn () => Inertia::modal('Inner')->baseURL('/posts-list'));
-            Route::get('outer', fn () => Inertia::modal('Outer')->baseURL('/inner'));
+            Route::get('inner', fn () => Inertia::modal('Inner')->refreshBackdrop()->baseURL('/posts-list'));
+            Route::get('outer', fn () => Inertia::modal('Outer')->refreshBackdrop()->baseURL('/inner'));
         }, [StartSession::class, UrlResolverMiddleware::class]);
 
         $this->assertSame('/prefix/outer', $this->page($this->get('/outer'))['url']);
@@ -351,7 +352,7 @@ class BackdropTest extends TestCase
 
     public function test_url_resolvers_see_the_route_of_the_modal()
     {
-        $this->routes(fn () => Route::get('named/1', fn () => Inertia::modal('Item')->baseURL('/items?status=open'))->name('named'));
+        $this->routes(fn () => Route::get('named/1', fn () => Inertia::modal('Item')->refreshBackdrop()->baseURL('/items?status=open'))->name('named'));
 
         Inertia::resolveUrlUsing(fn () => '/route/'.Route::currentRouteName());
         $this->assertSame('/route/named', $this->page($this->get('/named/1'))['url']);
@@ -363,7 +364,7 @@ class BackdropTest extends TestCase
         app()->instance(CustomEncryptCookies::class, $middleware);
 
         $this->routes(fn () => Route::get('custom', fn () => Inertia::render('Custom')), [CustomEncryptCookies::class, Middleware::class]);
-        $this->routes(fn () => Route::get('custom/1', fn () => Inertia::modal('Item')->baseURL('/custom')), [EncryptCookies::class, Middleware::class]);
+        $this->routes(fn () => Route::get('custom/1', fn () => Inertia::modal('Item')->refreshBackdrop()->baseURL('/custom')), [EncryptCookies::class, Middleware::class]);
 
         $this->page($this->get('/custom/1'));
 

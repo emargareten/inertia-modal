@@ -22,8 +22,7 @@ use Inertia\ScrollMetadata;
 class ModalPropsTest extends TestCase
 {
     /**
-     * Get the page when a modal with the props is opened directly, over a page that has
-     * another tab in its URL.
+     * Get the page that is rendered with a modal with the props. Its URL has another tab.
      */
     private function page(array $props, array $headers = []): array
     {
@@ -32,12 +31,10 @@ class ModalPropsTest extends TestCase
                 'tab' => fn () => request('tab'),
                 'late' => Inertia::defer(fn () => request('tab')),
             ]));
-            Route::get('items/{id}', fn () => Inertia::modal('Item', $props)->baseURL('/items?tab=page'))->name('item');
+            Route::get('items/{id}', fn () => Inertia::modal('Item', $props)->baseURL('/items?tab=page')->refreshBackdrop())->name('item');
         });
 
-        $response = $this->get('/items/7?tab=modal&page=2', $headers)->assertSuccessful();
-
-        return $headers === [] ? $response->viewData('page') : $response->json();
+        return $this->get('/items/7?tab=modal&page=2', ['X-Inertia' => true, ...$headers])->assertSuccessful()->json();
     }
 
     private function modalProps(array $props): array
@@ -88,7 +85,6 @@ class ModalPropsTest extends TestCase
             'deferred' => Inertia::defer(fn () => request('tab')),
             'optional' => Inertia::optional(fn () => request('tab')),
         ], [
-            'X-Inertia' => true,
             'X-Inertia-Partial-Component' => 'Items',
             'X-Inertia-Partial-Data' => 'modal.props.deferred,modal.props.optional',
         ]);
@@ -217,11 +213,11 @@ class ModalPropsTest extends TestCase
                 $items = Inertia::scroll(fn () => new LengthAwarePaginator(['c'], 6, 2));
                 $items->metadata();
 
-                return Inertia::modal('Item', ['items' => $items])->baseURL('/items');
+                return Inertia::modal('Item', ['items' => $items])->baseURL('/items')->refreshBackdrop();
             });
         });
 
-        $page = $this->get('/items/7?page=2')->assertSuccessful()->viewData('page');
+        $page = $this->get('/items/7?page=2', ['X-Inertia' => true])->assertSuccessful()->json();
 
         $this->assertSame(['c'], $page['props']['modal']['props']['items']['data']);
         $this->assertSame(2, $page['scrollProps']['modal.props.items']['currentPage']);
@@ -249,12 +245,14 @@ class ModalPropsTest extends TestCase
     {
         Route::middleware([StartSession::class, Middleware::class])->group(function () {
             Route::get('items', fn () => Inertia::render('Items'));
-            Route::get('items/1', fn () => Inertia::modal('Item')->baseURL('/items?tab=page'));
-            Route::get('tasks/5', fn () => Inertia::modal('Task', ['tab' => fn () => request('tab')])->baseURL('/items/1?tab=item'));
+            Route::get('items/1', fn () => Inertia::modal('Item')->baseURL('/items?tab=page')->refreshBackdrop());
+            Route::get('tasks/5', fn () => Inertia::modal('Task', ['tab' => fn () => request('tab')])
+                ->baseURL('/items/1?tab=item')
+                ->refreshBackdrop());
         });
 
-        $page = $this->get('/tasks/5?tab=task')->viewData('page');
-
-        $this->assertSame('task', $page['props']['modal']['props']['tab']);
+        $this->get('/tasks/5?tab=task', ['X-Inertia' => true])
+            ->assertJsonPath('component', 'Items')
+            ->assertJsonPath('props.modal.props.tab', 'task');
     }
 }

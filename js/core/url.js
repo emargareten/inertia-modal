@@ -12,6 +12,25 @@ const comparable = (url) => {
 export const isSameURL = (url, otherURL) => comparable(url) === comparable(otherURL)
 
 /**
+ * Compare the paths of two URLs of the app.
+ */
+export const isSamePath = (url, otherURL) => {
+  const [path, otherPath] = [url, otherURL].map((href) => new URL(href, window.location.href).pathname)
+
+  return path === otherPath
+}
+
+/**
+ * Give a URL that the server answered with the fragment of the URL that was requested, which the
+ * server does not see. A redirect to another page leaves it behind.
+ */
+export const keepFragment = (url, requestedURL) => {
+  const { hash } = new URL(requestedURL, window.location.href)
+
+  return isSamePath(url, requestedURL) && !url.includes('#') ? `${url}${hash}` : url
+}
+
+/**
  * The URL as the browser can request it. The server may see another origin than the browser,
  * such as behind a proxy.
  */

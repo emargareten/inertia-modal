@@ -64,8 +64,15 @@ export const sendToPages = ({ http, page: currentPage }) => {
       return client.request(config)
     }
 
+    const send = (url) => client.request({ ...config, url: onThisOrigin(url), headers: { ...headers, ...part.headers } })
+
+    // This is for all of the page, and also takes the answers that Inertia counts as an error.
+    if (part.load) {
+      return part.load((url) => send(url).catch((error) => error.response ?? Promise.reject(error)))
+    }
+
     try {
-      return receive(await client.request({ ...config, url: onThisOrigin(part.url), headers }), part)
+      return receive(await send(part.url), part)
     } catch (error) {
       if (error.response) {
         receive(error.response, part)

@@ -14,12 +14,12 @@ const TitledPage = () => h('h1', null, useModal().props?.secret ?? 'no modal')
 
 const resolve = (name) => ({ Dialog, TitledPage })[name] ?? Page
 
-const render = async (url, props = {}, component = 'Page') => {
+const render = async (url, props = {}, component = 'Page', options = { resolve }) => {
   const { body } = await createInertiaApp({
     page: { component, url, version: null, props: { errors: {}, ...props } },
     render: renderToString,
     resolve,
-    setup: ({ App, props }) => setupModal(h(App, props), { resolve }),
+    setup: ({ App, props }) => setupModal(h(App, props), options),
   })
 
   // The page data is a part of the HTML as well.
@@ -39,6 +39,21 @@ test('a server never renders the modal of another request', async () => {
 
     await new Promise((resolve) => setTimeout(resolve))
   }
+})
+
+test('a server renders a modal that is opened directly, inside the wrapper', async () => {
+  const wrapper = ({ children }) => h('section', null, children)
+
+  for (const user of ['Ann', 'Bob']) {
+    const { modal } = modalFor(user)
+    const html = await render('/items', { modal: { ...modal, direct: true } }, 'Dialog', { wrapper })
+
+    assert.match(html, new RegExp(`<section>.*<div>secret of ${user}</div>.*</section>`))
+  }
+
+  // The app may load modals in another way than pages, which only happens in the browser.
+  assert.doesNotMatch(await render('/items', { modal: { ...modalFor('Ann').modal, direct: true } }, 'Dialog'), /<(div>secret|!--\$)/)
+  assert.doesNotMatch(await render('/items', modalFor('Ann')), /secret/)
 })
 
 test('useModal() gives the props of the modal of the page being rendered, like the browser does', async () => {

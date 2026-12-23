@@ -196,6 +196,8 @@ setupModal(<App {...props} />, { wrapper: Providers })
 
 The wrapper renders around a modal for as long as that is mounted. A modal stays mounted until it calls `redirect()`, also when the user goes to another page, so that it can animate out there as well. Keep a toaster in the layout, since a second one in the wrapper shows every message twice. Providers that you put around Inertia's `App` itself reach modals without a wrapper.
 
+Elements of the layout are not there yet when a modal is [opened directly](#opening-a-modal-directly). So give a `<Teleport>` in Vue, or a portal in React, a target outside the layout, such as `body` or an element in your root template.
+
 ## Usage
 
 ### Rendering a modal
@@ -392,12 +394,20 @@ Both methods accept a boolean.
 
 #### Opening a modal directly
 
-When a modal URL is opened directly, the base URL goes through Laravel's router like a normal request, including the middleware of its route and route model binding. Of the global middleware, which already ran for the modal, only the middleware that cleans up the input runs again. The page gets the query string of its base URL, not the one of the modal, while the props of the modal still use the request of the modal.
+When a modal URL is opened directly, such as from a shared link or by a refresh, the modal shows first. The browser then loads its base URL, like any other page of your app, and shows that page behind the modal.
 
 The base URL can be another modal. The modal then opens over the page behind that other modal, and closes to the other modal first.
 
+When the base URL redirects, the page it leads to shows behind the modal. When it fails, such as for a user who may not see that page, or isn't an Inertia page, the browser leaves the modal and goes to the base URL.
+
+Data from `Inertia::flash()` arrives together with the page, so that your layout can show it.
+
 > [!NOTE]
-> With [server-side rendering](https://inertiajs.com/server-side-rendering), the server renders the page without the modal, which then opens in the browser.
+> The component of the modal is the page of the first response. The `resolve` callback of `createInertiaApp()` therefore has to find your modals too, also when you load them with a `resolve` callback of their own. So does a root template that loads the component of the page with `@vite`, as in Laravel's starter kits.
+
+With [server-side rendering](https://inertiajs.com/server-side-rendering), the server renders the modal, unless it has a `resolve` callback of its own, and the browser adds the page behind it. In Vue, a modal in a `<Teleport>` only renders in the browser, since Inertia leaves the content of teleports out of the HTML.
+
+When both the modal and the page set a title with `<Head>`, the browser shows the one of the page, since that arrives last. With Inertia's `serverHead` option, the title and meta tags stay the ones of the modal's response.
 
 ### Opening a modal from another modal
 
@@ -470,6 +480,8 @@ Responses of modals include your shared props. To leave out expensive ones that 
 ```bash
 php artisan vendor:publish --provider="Emargareten\InertiaModal\InertiaModalServiceProvider"
 ```
+
+A modal that is opened directly still gets all of them, since there is no page yet that has them.
 
 ### Testing modals
 

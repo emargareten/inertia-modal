@@ -1013,6 +1013,20 @@ test('a prefetched modal is not used after the page behind it changed with valid
   assert.deepEqual(currentPage().props.items, [1, 2])
 })
 
+test('closing leads to the fragment of the page behind the modal, also when a part of it loaded again', async () => {
+  for (const status of ['open', 'closed']) {
+    server.respond = (request) => request.url.startsWith(item) ? modalPage(request) : listPage(request.url)
+    await visit(`${list}#archive`)
+    await visit(item)
+    server.respond = partOfList
+    await reload({ only: ['items'], data: { status } })
+    server.respond = (request) => listPage(request.url)
+    await close()
+
+    assert.equal(tab.url, `${origin}/items?status=${status}#archive`)
+  }
+})
+
 test('a filter of the page behind a modal is kept by another modal that replaces it', async () => {
   const filtered = `${origin}/items?status=closed`
 
@@ -1053,6 +1067,18 @@ test('a modal that always closes to its base URL does so from a page at the same
 
   assert.equal(await countMounts(close), 1)
   assert.equal(server.requests.at(-1).url, base)
+})
+
+test('the page behind a modal keeps its live props', async () => {
+  const liveProps = { items: { channel: 'items' } }
+
+  server.respond = (request) => request.url === list ? listPage(list, { liveProps }) : modalPage(request)
+  await visit(home)
+  await visit(list)
+  await visit(item)
+
+  assert.ok(currentPage().props.modal)
+  assert.deepEqual(currentPage().liveProps, liveProps)
 })
 
 test('a modal does not load the deferred props of a modal that a partial visit closed', async () => {

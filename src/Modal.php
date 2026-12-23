@@ -13,6 +13,7 @@ use Inertia\ProvidesInertiaProperties;
 use Inertia\Response;
 use Inertia\ResponseFactory;
 use Inertia\Support\Header;
+use Inertia\Support\SessionKey;
 use InvalidArgumentException;
 use LogicException;
 use ReflectionMethod;
@@ -108,7 +109,42 @@ class Modal implements Responsable
 
     public function render(): SymfonyResponse
     {
+        if ($this->isOpenedDirectly()) {
+            return $this->renderDirectly();
+        }
+
         return $this->keepsPageOnScreen() ? $this->renderModal() : $this->renderBackdrop();
+    }
+
+    /**
+     * Whether there is no page on the screen to show the modal over, such as after a refresh,
+     * or the client asks for the page behind another modal, which turns out to be this modal.
+     */
+    protected function isOpenedDirectly(): bool
+    {
+        return ! request()->header(Header::INERTIA) || request()->header('X-Inertia-Modal-Direct');
+    }
+
+    /**
+     * Render only the modal, with its own component as the one of the page, since Inertia and
+     * the root template of the application may both load the file of that. The client does not
+     * render it as a page: it shows the modal, and loads the page behind it from the base URL.
+     */
+    protected function renderDirectly(): SymfonyResponse
+    {
+        $props = $this->modalProps();
+        $props['modal']['direct'] = true;
+
+        // Inertia would report these now, while the page that shows them is not there yet. Older
+        // versions of Inertia have no `pullFlashed()`.
+        if ($flash = Inertia::getFlashed()) {
+            $props['modal']['flash'] = $flash;
+
+            session()->forget(SessionKey::FLASH_DATA);
+        }
+
+        // There is no page on the screen yet that has the excluded ones.
+        return $this->makeResponse($this->componentName(), Inertia::getShared(), $props)->toResponse(request());
     }
 
     /**
@@ -117,7 +153,7 @@ class Modal implements Responsable
      */
     protected function keepsPageOnScreen(): bool
     {
-        if (! request()->header(Header::INERTIA) || Backdrop::for(request())) {
+        if (Backdrop::for(request())) {
             return false;
         }
 
@@ -310,7 +346,7 @@ class Modal implements Responsable
      */
     protected function redirects(): array
     {
-        if ($this->forceBase) {
+        if ($this->forceBase || $this->isOpenedDirectly()) {
             return [$this->resolveBaseURL()];
         }
 
@@ -319,7 +355,7 @@ class Modal implements Responsable
         }
 
         $isSentByClient = (bool) request()->header('X-Inertia-Modal-Redirect');
-        $referer = request()->header(Header::INERTIA) && ! $isSentByClient ? request()->headers->get('referer') : null;
+        $referer = $isSentByClient ? null : request()->headers->get('referer');
 
         return [$referer ?: $this->resolveBaseURL()];
     }
