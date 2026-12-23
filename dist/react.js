@@ -14,13 +14,20 @@ const modalData = (names) => Array.isArray(names) ? names.map(path) : path(names
 
 let resolver;
 
+/**
+ * Set the callback that loads the component of a modal by its name.
+ */
 const setResolver = (callback) => {
+  if (typeof callback !== 'function') {
+    throw new Error('The resolve option of Inertia Modal has to be a function.')
+  }
+
   resolver = callback;
 };
 
 const resolveComponent = async (name) => {
   if (!resolver) {
-    throw new Error('Inertia Modal requires a component resolver. Pass a resolve callback when installing the modal plugin.')
+    throw new Error('Set up Inertia Modal first, with the `modal` plugin in Vue or `setupModal()` in React.')
   }
 
   const module = await resolver(name);
@@ -1486,20 +1493,16 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
 };
 
 /**
- * Set up modals with the same component resolver that renders Inertia pages, and the first
- * page. Call this once, in the `setup` callback of `createInertiaApp()`, with
- * `page: props.initialPage`.
+ * Set up modals with the first page. Call this once, in the `setup` or `withApp` callback of
+ * `createInertiaApp()`. Modals load like the pages of the app, unless they get a `resolve`
+ * callback of their own.
  */
 const setupModal = ({ resolve, page } = {}) => {
-  if (typeof resolve !== 'function') {
-    throw new Error('Inertia Modal requires a resolve option.')
-  }
-
   if (!page) {
     throw new Error('Inertia Modal requires the first page: pass page: props.initialPage.')
   }
 
-  setResolver(resolve);
+  setResolver(resolve ?? ((name) => router.resolveComponent(name, currentPage())));
 
   // A server sets up the app for every page it renders, but never visits one.
   if (typeof window === 'undefined') {

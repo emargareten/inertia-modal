@@ -2,10 +2,11 @@ import type { router } from '@inertiajs/vue3'
 import type { Component, Plugin, Ref, VNode } from 'vue'
 
 export interface ModalPluginOptions {
-    resolve: (name: string) => Promise<unknown> | unknown
+    /** Loads the component of a modal. By default, modals load like the pages of the app. */
+    resolve?: (name: string) => Promise<unknown> | unknown
 }
 
-export const modal: Plugin<[ModalPluginOptions]>
+export const modal: Plugin<[ModalPluginOptions?]>
 
 export const Modal: Component
 

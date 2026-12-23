@@ -639,13 +639,20 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
 
 let resolver;
 
+/**
+ * Set the callback that loads the component of a modal by its name.
+ */
 const setResolver = (callback) => {
+  if (typeof callback !== 'function') {
+    throw new Error('The resolve option of Inertia Modal has to be a function.')
+  }
+
   resolver = callback;
 };
 
 const resolveComponent = async (name) => {
   if (!resolver) {
-    throw new Error('Inertia Modal requires a component resolver. Pass a resolve callback when installing the modal plugin.')
+    throw new Error('Set up Inertia Modal first, with the `modal` plugin in Vue or `setupModal()` in React.')
   }
 
   const module = await resolver(name);
@@ -1337,11 +1344,10 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
 
 const modal = {
   install(app, { resolve } = {}) {
-    if (typeof resolve !== 'function') {
-      throw new Error('Inertia Modal requires a resolve option when installing the plugin.')
-    }
+    // `usePage()` only has a part of the page data.
+    const currentPage = () => toRaw(app.config.globalProperties.$page);
 
-    setResolver(resolve);
+    setResolver(resolve ?? ((name) => router.resolveComponent(name, currentPage())));
 
     // A server installs the plugin for every page it renders, but never visits one.
     if (typeof window === 'undefined') {
@@ -1353,8 +1359,7 @@ const modal = {
     followVisits({
       router,
       http,
-      // `usePage()` only has a part of the page data.
-      page: () => toRaw(app.config.globalProperties.$page),
+      page: currentPage,
       onModalChange: (callback) => watch(() => page.props?.modal, callback),
     });
   },

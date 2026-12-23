@@ -4,6 +4,10 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v4.3.1...HEAD)
 
+### Changed
+
+- The `resolve` option of the Vue plugin and of React's `setupModal()` is now optional. Modals load like the pages of the app by default, also in apps without a `resolve` callback of their own.
+
 ## [v4.3.1](https://github.com/emargareten/inertia-modal/compare/v4.3.0...v4.3.1) - 2026-12-22
 
 ### Fixed
