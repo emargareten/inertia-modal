@@ -1069,6 +1069,32 @@ test('a modal that always closes to its base URL does so from a page at the same
   assert.equal(server.requests.at(-1).url, base)
 })
 
+test('big integers arrive in a modal, and in the page while a modal is open', async () => {
+  const encoded = { $bigint: '9007199254740993' }
+
+  server.respond = (request) => request.url === list
+    ? listPage(list, { props: { errors: {}, items: [encoded] }, preserveBigIntegers: true })
+    : modalPage(request, {
+      props: { errors: {}, modal: { component: 'Dialog', key: 'big', redirectURL: list, props: { id: encoded } } },
+      preserveBigIntegers: true,
+    })
+  await visit(item)
+
+  assert.equal(currentPage().props.modal.props.id, 9007199254740993n)
+
+  await close()
+
+  assert.deepEqual(currentPage().props.items, [9007199254740993n])
+
+  // Without the option of Inertia, it is data like any other.
+  server.respond = (request) => modalPage(request, {
+    props: { errors: {}, modal: { component: 'Dialog', key: 'plain', redirectURL: list, props: { id: encoded } } },
+  })
+  await visit(item)
+
+  assert.deepEqual(currentPage().props.modal.props.id, encoded)
+})
+
 test('the page behind a modal keeps its live props', async () => {
   const liveProps = { items: { channel: 'items' } }
 

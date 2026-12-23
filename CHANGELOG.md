@@ -28,6 +28,7 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 - Fixed the live props of the page behind a modal no longer updating once a modal opens.
 - Fixed `useModal()` in Vue giving the modal of another request on a server that renders several pages at the same time.
+- Fixed big integers arriving as objects in modals, and in the page behind them, with Inertia's `preserve_big_integers` option.
 
 ## [v4.4.0](https://github.com/emargareten/inertia-modal/compare/v4.3.1...v4.4.0) - 2026-12-23
 
