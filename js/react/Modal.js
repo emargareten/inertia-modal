@@ -1,17 +1,28 @@
 import { usePage } from '@inertiajs/react'
-import { Component, createElement, lazy, Suspense, useLayoutEffect, useRef } from 'react'
-import { resolveComponent } from '../core/resolver.js'
+import { Component, createElement, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { loadModal } from '../core/resolver.js'
 import { rendersPage } from './page.js'
 import { controller, useModalState } from './useModal.js'
 
-const components = new Map()
+/**
+ * Renders a modal once its component is there. With `lazy()`, React would wait 300 ms before
+ * it shows a component that it had to load.
+ */
+const LoadedModal = ({ modal, props }) => {
+  const [loading] = useState(() => loadModal(modal))
+  const [error, setError] = useState()
+  const [, setLoaded] = useState(Boolean(loading.component))
 
-const componentNamed = (name) => {
-  if (!components.has(name)) {
-    components.set(name, lazy(async () => ({ default: await resolveComponent(name) })))
+  useEffect(() => {
+    loading.promise.then(() => setLoaded(true), setError)
+  }, [loading])
+
+  if (error) {
+    throw error
   }
 
-  return components.get(name)
+  // The fixed key keeps the modal mounted when it has a prop named `key` that changes.
+  return loading.component ? createElement(loading.component, { ...props, key: 'modal' }) : null
 }
 
 /**
@@ -28,10 +39,6 @@ class ModalBoundary extends Component {
 
   static getDerivedStateFromError() {
     return { failed: true }
-  }
-
-  componentDidCatch() {
-    components.delete(this.props.modal.component)
   }
 
   render() {
@@ -81,15 +88,15 @@ export const Modal = () => {
   // and `<Deferred>`. The modal above only has them after the layout effect.
   const { props } = onPage ?? modal
 
-  // A new key for every modal, so that it starts with a fresh state. A prop named `key`
-  // can't take its place.
+  // A new key for every modal, so that it starts with a fresh state. Suspense keeps a modal
+  // that waits for something itself from hiding the page.
   return createElement(
     ModalBoundary,
-    { key: modal.key, modal, renders },
+    { key: modal.key, renders },
     createElement(
       Suspense,
       { fallback: null },
-      createElement(componentNamed(modal.component), { ...props, key: modal.key }),
+      createElement(LoadedModal, { key: modal.component, modal, props }),
     ),
   )
 }

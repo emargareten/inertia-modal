@@ -349,10 +349,12 @@ test('a modal whose component fails to load leaves the page, and loads again the
 
     assert.equal(container.textContent, 'Items')
 
+    const loads = brokenLoads
+
     router.visit(list)
     await until(() => tab.url === list)
     router.visit(broken)
-    await until(() => brokenLoads === 2 && errors.length > 1)
+    await until(() => brokenLoads > loads && errors.length > 1)
 
     assert.equal(container.textContent, 'Items')
   } finally {

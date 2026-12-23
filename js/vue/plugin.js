@@ -8,7 +8,7 @@ export const modal = {
     // `usePage()` only has a part of the page data.
     const currentPage = () => toRaw(app.config.globalProperties.$page)
 
-    setResolver(resolve ?? ((name) => router.resolveComponent(name, currentPage())))
+    setResolver(resolve, (name, page = currentPage()) => router.resolveComponent(name, page))
 
     // A server installs the plugin for every page it renders, but never visits one.
     if (typeof window === 'undefined') {

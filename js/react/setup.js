@@ -13,7 +13,7 @@ export const setupModal = ({ resolve, page } = {}) => {
     throw new Error('Inertia Modal requires the first page: pass page: props.initialPage.')
   }
 
-  setResolver(resolve ?? ((name) => router.resolveComponent(name, currentPage())))
+  setResolver(resolve, (name, page = currentPage()) => router.resolveComponent(name, page))
 
   // A server sets up the app for every page it renders, but never visits one.
   if (typeof window === 'undefined') {
