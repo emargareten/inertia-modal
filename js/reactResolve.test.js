@@ -46,7 +46,7 @@ after(() => {
 })
 
 test('modals load with the resolve callback of the Inertia app', async () => {
-  const start = performance.now()
+  let requested
 
   await createInertiaApp({
     page: {
@@ -59,6 +59,10 @@ test('modals load with the resolve callback of the Inertia app', async () => {
     resolve: (name, page) => {
       resolved.push([name, page.url])
 
+      if (name === 'Items/Show') {
+        requested ??= performance.now()
+      }
+
       return load(themes[page.props.theme][name])
     },
     setup({ App, props }) {
@@ -70,7 +74,7 @@ test('modals load with the resolve callback of the Inertia app', async () => {
   await shows('<p>light</p><dialog>Item 1, light</dialog>')
 
   // React waits 300 ms before it shows a component that `lazy()` had to load.
-  assert.ok(performance.now() - start < 300)
+  assert.ok(performance.now() - requested < 250)
   assert.deepEqual(resolved.filter(([name]) => name === 'Items/Show'), [['Items/Show', '/items/1']])
 })
 

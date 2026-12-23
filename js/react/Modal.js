@@ -1,6 +1,6 @@
 import { usePage } from '@inertiajs/react'
 import { Component, createElement, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { loadModal } from '../core/resolver.js'
+import { forgetModal, loadModal } from '../core/resolver.js'
 import { rendersPage } from './page.js'
 import { controller, useModalState } from './useModal.js'
 
@@ -39,6 +39,10 @@ class ModalBoundary extends Component {
 
   static getDerivedStateFromError() {
     return { failed: true }
+  }
+
+  componentDidCatch() {
+    forgetModal()
   }
 
   render() {

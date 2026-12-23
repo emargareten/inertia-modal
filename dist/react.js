@@ -66,6 +66,13 @@ const loadModal = ({ key, component: name }, page) => {
   return latest
 };
 
+/**
+ * Forget the modal that loaded last, so that it loads again, such as after it crashed.
+ */
+const forgetModal = () => {
+  latest = undefined;
+};
+
 let page;
 const modalListeners = new Set();
 
@@ -839,6 +846,10 @@ class ModalBoundary extends Component {
 
   static getDerivedStateFromError() {
     return { failed: true }
+  }
+
+  componentDidCatch() {
+    forgetModal();
   }
 
   render() {
