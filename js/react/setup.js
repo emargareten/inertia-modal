@@ -1,6 +1,6 @@
 import { App, http, router } from '@inertiajs/react'
 import { cloneElement, createElement, Fragment, StrictMode } from 'react'
-import { isDirect } from '../core/directOpen.js'
+import { isDirect } from '../core/backdropLoader.js'
 import { restoreModal } from '../core/rememberedModal.js'
 import { setResolver } from '../core/resolver.js'
 import { followVisits } from '../core/visits.js'

@@ -1,4 +1,4 @@
-import { closeTask, expect, openTask, taskList, taskPanel, test } from './example.js'
+import { closeTask, expect, holdBack, openTask, taskList, taskPanel, test } from './example.js'
 
 /**
  * Waits for the deferred props. A request for them that is still running writes its older copy
@@ -85,9 +85,21 @@ test('the server can redirect to a modal over another page', async ({ page }) =>
   const dialog = page.getByRole('dialog', { name: 'Lucia Ferri joined the team' })
 
   await page.goto('/tasks')
+
+  const people = await holdBack(page, (url, request) => url.pathname === '/people' && 'x-inertia' in request.headers())
+
   await page.getByRole('button', { name: 'Accept it for them' }).click()
 
   await expect(dialog).toContainText('They start as pastry chef.')
+  await expect(page).toHaveURL('/invitations/6')
+  await expect(page.locator('main')).toContainText('Open the doors')
+
+  // The page that it always closes to takes the place of the one it opened over.
+  await people.release()
+
+  await expect(page.locator('main')).toContainText('Lucia Ferri')
+  await expect(page.locator('main')).not.toContainText('Open the doors')
+  await expect(dialog.getByText('They start as pastry chef.')).toBeVisible()
   await expect(page).toHaveURL('/invitations/6')
 
   await dialog.getByRole('button', { name: 'See the team' }).click()

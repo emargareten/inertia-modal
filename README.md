@@ -372,7 +372,7 @@ The callbacks of the visit belong to the request of the modal, so `onSuccess` ma
 
 #### Refreshing the page
 
-Call `refreshBackdrop()` to load the page behind the modal again when the modal opens. This resets its scroll position and state:
+Call `refreshBackdrop()` to load the page behind the modal again when the modal opens:
 
 ```php
 return Inertia::modal('Users/Show', ['user' => $user])
@@ -380,15 +380,19 @@ return Inertia::modal('Users/Show', ['user' => $user])
     ->refreshBackdrop();
 ```
 
+The modal shows first. The browser then loads the page in a request of its own, and the page keeps its scroll position and state. Reloading the modal, such as with `router.reload()` or polling, doesn't load the page again.
+
 #### Always closing to the base URL
 
-Call `forceBase()` to close the modal to its base URL, no matter where it was opened from. Together with `refreshBackdrop()`, it also shows that page behind the modal:
+Call `forceBase()` to close the modal to its base URL, no matter where it was opened from:
 
 ```php
 return Inertia::modal('Users/Show', ['user' => $user])
     ->baseRoute('users.index')
     ->forceBase();
 ```
+
+Together with `refreshBackdrop()`, the page of the base URL also takes the place of the page behind the modal, while the modal stays open.
 
 Both methods accept a boolean.
 

@@ -5,8 +5,6 @@ namespace Emargareten\InertiaModal;
 use BackedEnum;
 use Emargareten\InertiaModal\Testing\ModalAssertions;
 use Illuminate\Contracts\Support\Arrayable;
-use Illuminate\Routing\Events\RouteMatched;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Testing\TestResponse;
 use Inertia\ResponseFactory;
@@ -28,10 +26,6 @@ class InertiaModalServiceProvider extends ServiceProvider
             array|Arrayable $props = []
         ) {
             return new Modal($component, $props);
-        });
-
-        Event::listen(RouteMatched::class, function (RouteMatched $event) {
-            Backdrop::for($event->request)?->routeMatched($event->route);
         });
 
         if (class_exists(TestResponse::class)) {

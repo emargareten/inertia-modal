@@ -1,5 +1,5 @@
 import { backdropURL, isModalPath, moveBackdrop, valueAt } from './backdrop.js'
-import { isDirect } from './directOpen.js'
+import { awaitedURL, needsPage } from './backdropLoader.js'
 import { BACKDROP_HEADER, CLOSE_HEADER, MERGE_INTENT_HEADER } from './modalHeaders.js'
 import { hasErrors } from './preserveOptions.js'
 import { copyValues, hasSameValues, isSameURL } from './url.js'
@@ -114,6 +114,22 @@ const isReload = (visit, page, currentURL) => {
     && [...current.searchParams.keys()].every((name) => backdrop.searchParams.has(name) || hasSameValues(visit.url, current, name))
 }
 
+/**
+ * Where a visit finds the page behind the modal that it is for. What the modal asks for while
+ * another page is about to show there is for that page. The page on the screen still loads its
+ * own deferred props and lists.
+ */
+const awaitedBy = (visit, page) => visit.deferredProps || visit.headers[BACKDROP_HEADER] || visit.headers[MERGE_INTENT_HEADER]
+  ? undefined
+  : awaitedURL(page)
+
+/**
+ * The modal, now that the page to show behind it loads from another URL.
+ */
+const moveAwaited = (modal, url) => modal.refresh?.url
+  ? { ...modal, refresh: { ...modal.refresh, url } }
+  : moveBackdrop({ props: { modal } }, url)
+
 // The part of a visit that is for the page behind the modal, next to a part for the modal.
 const PAGE_PART = Symbol('page part')
 
@@ -150,7 +166,7 @@ export const createPageProps = ({ router, page: currentPage }) => {
 
   const loadMissing = () => {
     // The page may have been requested before the visit changed something, so load these after it.
-    if (isDirect(currentPage())) {
+    if (needsPage(currentPage())) {
       return
     }
 
@@ -215,7 +231,7 @@ export const createPageProps = ({ router, page: currentPage }) => {
     }
 
     if (visit[PAGE_URL]) {
-      router.replaceProp('modal', (modal) => moveBackdrop({ props: { modal } }, visit[PAGE_URL]))
+      router.replaceProp('modal', (modal) => moveAwaited(modal, visit[PAGE_URL]))
     }
   })
 
@@ -231,7 +247,11 @@ export const createPageProps = ({ router, page: currentPage }) => {
      * that Inertia makes of the response.
      */
     request(visit) {
-      const page = currentPage()
+      const shown = currentPage()
+      const awaited = awaitedBy(visit, shown)
+      const page = awaited === undefined
+        ? shown
+        : { ...shown, props: { ...shown.props, modal: { ...shown.props.modal, backdropURL: awaited } } }
       const currentURL = window.location.href
       const { [BACKDROP_HEADER]: given, ...headers } = visit.headers
       const { ofPage, ofModal } = splitVisit(visit)
@@ -250,7 +270,7 @@ export const createPageProps = ({ router, page: currentPage }) => {
         return
       }
 
-      if (reloads && isDirect(page)) {
+      if (reloads && awaited !== undefined) {
         const url = urlOfBackdrop(visit, page, currentURL)
 
         // The page loads again with the data of the visit, such as a filter. That stays out of
@@ -265,7 +285,7 @@ export const createPageProps = ({ router, page: currentPage }) => {
 
       // Load what the response leaves out after it, for a visit that is only sent once, such as
       // a form. Also while the page is still on its way, which may have older data.
-      if (!reloads || isDirect(page)) {
+      if (!reloads || awaited !== undefined) {
         return (nextPage) => askedOfPage.set(nextPage, ofPage)
       }
 
@@ -285,6 +305,7 @@ export const createPageProps = ({ router, page: currentPage }) => {
         [BACKDROP_HEADER]: {
           url: givenURL ?? urlOfBackdrop(visit, page, currentURL),
           requestedAt: backdropURL(page),
+          openedOver: page.props.modal.openedOver,
           visitedURL: visit.url.href,
           // `<InfiniteScroll>` leaves the URL alone, for example.
           preserveUrl: visit.preserveUrl || givenURL !== undefined,

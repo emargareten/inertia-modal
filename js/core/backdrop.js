@@ -15,22 +15,23 @@ export const isModalPath = (path) => typeof path === 'string' && (path === 'moda
  * Metadata is a list of prop paths, or an object with such lists or with details
  * about a prop. The path of the prop is then the key or the `prop` of the details.
  */
-const withoutModalPaths = (metadata) => {
+const filterMetadata = (metadata, belongs) => {
   if (!metadata) {
     return metadata
   }
 
   if (Array.isArray(metadata)) {
-    return metadata.filter((path) => !isModalPath(path))
+    return metadata.filter(belongs)
   }
 
   return Object.fromEntries(
     Object.entries(metadata)
-      .filter(([key, value]) => !isModalPath(key) && !isModalPath(value.prop))
-      .map(([key, value]) => [key, Array.isArray(value) ? withoutModalPaths(value) : value])
-      .filter(([, value]) => value.length !== 0),
+      .map(([key, value]) => [key, Array.isArray(value) ? value.filter(belongs) : value])
+      .filter(([key, value]) => Array.isArray(value) ? value.length > 0 : belongs(value.prop ?? key)),
   )
 }
+
+const withoutModalPaths = (metadata) => filterMetadata(metadata, (path) => !isModalPath(path))
 
 const mergeMetadata = (current, incoming) => {
   if (!current || !incoming) {
@@ -147,6 +148,23 @@ export const moveBackdrop = (page, url) => ({
 })
 
 /**
+ * What to load the page behind the modal from again, now that the response of a modal arrived:
+ *
+ * - `key`: tells this refresh apart from one that another modal asked for before.
+ * - `url`: the base URL of a modal with `forceBase()`, when that is another page than the one on
+ *   the screen.
+ * - `shared`: the names of the props that came with the modal, which may have data that was
+ *   flashed to the session for only that response.
+ */
+const refreshFor = (page, { modal, ...shared }) => {
+  const refresh = modal?.refreshBackdrop
+    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.redirectURL, backdropURL(page)) ? modal.redirectURL : undefined }
+    : page.props.modal?.refresh
+
+  return refresh && { ...refresh, shared: [...new Set([...refresh.shared ?? [], ...Object.keys(shared)])] }
+}
+
+/**
  * Turn the response of a modal into the page on the screen with the modal over it.
  * Changes and returns the response.
  */
@@ -154,6 +172,7 @@ export const applyBackdrop = (currentPage, response) => {
   const { modal } = response.props
   const currentModal = currentPage.props.modal
   const opensOtherModal = isOtherModal(currentModal, modal)
+  const refresh = refreshFor(currentPage, response.props)
 
   // The props of another modal replace those of the current one.
   if (opensOtherModal) {
@@ -163,16 +182,22 @@ export const applyBackdrop = (currentPage, response) => {
   }
 
   if (modal || currentModal) {
+    const { refreshBackdrop, ...shown } = modal ?? currentModal
+
     response.props.modal = {
-      ...(modal ?? currentModal),
+      ...shown,
+      ...(refresh && { refresh }),
       backdropURL: backdropURL(currentPage),
       openedOver: currentModal?.openedOver ?? backdropURL(currentPage),
     }
   }
 
   // The page behind the modal still has to arrive, and shows the flash data once it is there.
-  if (currentModal?.direct) {
-    Object.assign(response.props.modal, { direct: true, flash: { ...currentModal.flash, ...response.flash } })
+  if (currentModal?.direct || refresh?.url) {
+    Object.assign(response.props.modal, {
+      ...(currentModal?.direct && { direct: true }),
+      flash: { ...currentModal?.flash, ...response.flash },
+    })
     response.flash = {}
   }
 
@@ -291,12 +316,33 @@ const addChanges = (value, shared, before) => {
 }
 
 /**
+ * The page on the screen without the page behind its modal, which loads again, as if the modal
+ * was opened directly. What came with the modal stays, such as shared props with flashed data.
+ */
+export const withoutBackdrop = (page) => {
+  const { modal } = page.props
+  const { url, shared } = modal.refresh
+  const belongs = (path) => isModalPath(path) || shared.includes(path.split('.')[0])
+  const metadata = [...PAGE_METADATA, 'initialDeferredProps'].map((key) => [key, filterMetadata(page[key], belongs)])
+
+  return {
+    ...page,
+    ...Object.fromEntries(metadata),
+    props: {
+      ...Object.fromEntries(Object.entries(page.props).filter(([name]) => shared.includes(name))),
+      // Flash data on the screen stays there when the same page loads again.
+      modal: url ? modal : { ...modal, flash: page.flash },
+    },
+  }
+}
+
+/**
  * Add the page behind the modal to a page that only has the modal, which was opened directly.
  * Changes and returns the response with the page, which was loaded from the URL. The props are
  * the ones that were on the screen when it was requested.
  */
 export const addPage = (page, response, loadedFrom, propsBefore) => {
-  const { direct, flash, ...modal } = page.props.modal
+  const { direct, refresh, refreshBackdrop, flash, ...modal } = page.props.modal
 
   // Anything but the shared props is something that the app changed while there was no page yet,
   // such as with `router.replaceProp()`.
@@ -311,6 +357,7 @@ export const addPage = (page, response, loadedFrom, propsBefore) => {
     modal: {
       openedOver: backdropURL(page),
       ...modal,
+      ...(refresh?.url && { openedOver: refresh.url }),
       backdropURL: keepFragment(response.url, loadedFrom),
       openedAs: page.component,
     },

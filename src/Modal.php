@@ -64,8 +64,8 @@ class Modal implements Responsable
     }
 
     /**
-     * Render the backdrop page again when the modal opens, instead of reusing the page
-     * on the screen.
+     * Load the page behind the modal again when the modal opens. Together with `forceBase()`,
+     * the page of the base URL takes its place.
      */
     public function refreshBackdrop(bool $refresh = true): static
     {
@@ -109,11 +109,7 @@ class Modal implements Responsable
 
     public function render(): SymfonyResponse
     {
-        if ($this->isOpenedDirectly()) {
-            return $this->renderDirectly();
-        }
-
-        return $this->keepsPageOnScreen() ? $this->renderModal() : $this->renderBackdrop();
+        return $this->isOpenedDirectly() ? $this->renderDirectly() : $this->renderModal();
     }
 
     /**
@@ -145,20 +141,6 @@ class Modal implements Responsable
 
         // There is no page on the screen yet that has the excluded ones.
         return $this->makeResponse($this->componentName(), Inertia::getShared(), $props)->toResponse(request());
-    }
-
-    /**
-     * Whether the client can show the modal over the page that is on the screen, without
-     * any new props for that page.
-     */
-    protected function keepsPageOnScreen(): bool
-    {
-        if (Backdrop::for(request())) {
-            return false;
-        }
-
-        // The client loads single props of the page from the URL of that page.
-        return $this->isPartialVisit() || ! $this->refreshBackdrop;
     }
 
     protected function isPartialVisit(): bool
@@ -196,21 +178,6 @@ class Modal implements Responsable
     }
 
     /**
-     * Render the page behind the modal together with the modal.
-     */
-    protected function renderBackdrop(): SymfonyResponse
-    {
-        // This modal is itself the backdrop of another modal.
-        if ($backdrop = Backdrop::for(request())) {
-            return $backdrop->moveTo($this->resolveBaseURL(), request())->render();
-        }
-
-        $url = Arr::last($this->redirects());
-
-        return (new Backdrop(request(), $url, $this->modalProps(), isBase: $url === ($this->baseURL ?? null)))->render();
-    }
-
-    /**
      * Create a response for a component whose name is already transformed. This uses a
      * copy of the response factory, which has the Inertia settings of the application.
      */
@@ -232,6 +199,7 @@ class Modal implements Responsable
     protected function modalProps(): array
     {
         $redirects = $this->redirects();
+        $currentKey = $this->currentKey();
         $dotted = Arr::where($this->props, fn (mixed $value, int|string $key) => str_contains((string) $key, '.'));
 
         $modal = [
@@ -240,7 +208,9 @@ class Modal implements Responsable
             'component' => Inertia::always($this->componentName()),
             'redirectURL' => $redirects[0],
             'props' => array_diff_key($this->props, $dotted),
-            'key' => $this->modalKey(),
+            // A new modal gets a new key, so it does not take over the state and page metadata of
+            // the previous one.
+            'key' => $currentKey ?? (string) Str::uuid(),
         ];
 
         if (count($redirects) > 1) {
@@ -250,6 +220,11 @@ class Modal implements Responsable
         // The client then always closes the modal to its base URL.
         if ($this->forceBase) {
             $modal['forceBase'] = true;
+        }
+
+        // The client then loads the page behind the modal, once the modal is on the screen.
+        if ($this->refreshBackdrop && $currentKey === null && ! $this->isPartialVisit()) {
+            $modal['refreshBackdrop'] = true;
         }
 
         return ['modal' => $modal, ...Arr::prependKeysWith($dotted, 'modal.props.')];
@@ -279,14 +254,12 @@ class Modal implements Responsable
     }
 
     /**
-     * Get the key that tells modals apart on the client. A new modal gets a new key, so
-     * it does not take over the state and page metadata of the previous one.
+     * Get the key of the modal that is already on the screen, when the response is for that
+     * one. The client tells modals apart by their key.
      */
-    protected function modalKey(): string
+    protected function currentKey(): ?string
     {
-        $currentKey = $this->showsCurrentModal() ? request()->header('X-Inertia-Modal-Key') : null;
-
-        return $currentKey ?? (string) Str::uuid();
+        return $this->showsCurrentModal() ? request()->header('X-Inertia-Modal-Key') : null;
     }
 
     /**

@@ -33,8 +33,7 @@ class PostController
     public function urlResolver(Post $post)
     {
         return Inertia::modal('Posts/Show', ['post' => $post])
-            ->baseRoute('posts.url-resolver')
-            ->refreshBackdrop(request()->has('refresh'));
+            ->baseRoute('posts.url-resolver');
     }
 
     public function enum(Post $post)

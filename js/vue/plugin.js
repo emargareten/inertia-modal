@@ -1,6 +1,6 @@
 import { App, http, router, usePage } from '@inertiajs/vue3'
 import { cloneVNode, getCurrentInstance, h, inject, isVNode, toRaw, watch } from 'vue'
-import { isDirect } from '../core/directOpen.js'
+import { isDirect } from '../core/backdropLoader.js'
 import { restoreModal } from '../core/rememberedModal.js'
 import { setResolver } from '../core/resolver.js'
 import { followVisits } from '../core/visits.js'
