@@ -4,6 +4,7 @@ import { modalHeaders } from './modalHeaders.js'
 import { trackEntry } from './modalHistory.js'
 import { flushModals, rememberPrefetched } from './prefetchedModals.js'
 import { preserveByDefault } from './preserveOptions.js'
+import { loadModal } from './resolver.js'
 import { isSameURL } from './url.js'
 
 const parse = (data) => typeof data === 'string' ? JSON.parse(data) : data
@@ -89,6 +90,12 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
     // of the current URL. `<InfiniteScroll>` leaves the URL alone, for example.
     if (nextPage.props.modal?.backdropURL && nextPage.url === page.url) {
       nextPage.props.modal.backdropURL = backdropURL(page)
+    }
+
+    // Inertia loads the component of the page now, before it shows the page. Loading the one
+    // of the modal at the same time shows them together.
+    if (nextPage.props.modal?.component) {
+      loadModal(nextPage.props.modal, nextPage)
     }
   })
 

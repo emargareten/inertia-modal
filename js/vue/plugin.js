@@ -5,11 +5,10 @@ import { followVisits } from '../core/visits.js'
 
 export const modal = {
   install(app, { resolve } = {}) {
-    if (typeof resolve !== 'function') {
-      throw new Error('Inertia Modal requires a resolve option when installing the plugin.')
-    }
+    // `usePage()` only has a part of the page data.
+    const currentPage = () => toRaw(app.config.globalProperties.$page)
 
-    setResolver(resolve)
+    setResolver(resolve, (name, page = currentPage()) => router.resolveComponent(name, page))
 
     // A server installs the plugin for every page it renders, but never visits one.
     if (typeof window === 'undefined') {
@@ -21,8 +20,7 @@ export const modal = {
     followVisits({
       router,
       http,
-      // `usePage()` only has a part of the page data.
-      page: () => toRaw(app.config.globalProperties.$page),
+      page: currentPage,
       onModalChange: (callback) => watch(() => page.props?.modal, callback),
     })
   },

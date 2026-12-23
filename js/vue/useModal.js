@@ -1,7 +1,7 @@
 import { router, usePage } from '@inertiajs/vue3'
 import { computed, defineAsyncComponent, h, nextTick, ref, watch } from 'vue'
 import { createModalController } from '../core/modalController.js'
-import { resolveComponent } from '../core/resolver.js'
+import { loadModal } from '../core/resolver.js'
 
 const page = usePage()
 const modal = computed(() => page.props?.modal)
@@ -10,8 +10,8 @@ const props = computed(() => modal.value?.props)
 const show = ref(false)
 const vnode = ref()
 
-let componentName
-let component
+// The key, name and component of the modal that was rendered last.
+let rendered = {}
 
 const controller = createModalController({
   router,
@@ -23,14 +23,16 @@ const controller = createModalController({
       return
     }
 
-    const name = current.component
+    const { key, component: name } = current
 
-    if (name !== componentName) {
-      componentName = name
-      component = defineAsyncComponent(() => resolveComponent(name))
+    // Keep the component of the same modal, since another one would mount it again.
+    if (key !== rendered.key || name !== rendered.name) {
+      const component = loadModal(current).component ?? defineAsyncComponent(() => loadModal(current).promise)
+
+      rendered = { key, name, component }
     }
 
-    vnode.value = h(component, { ...current.props, key: current.key })
+    vnode.value = h(rendered.component, { ...current.props, key })
   },
   show: (visible) => {
     show.value = visible

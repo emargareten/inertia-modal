@@ -15,6 +15,7 @@ const item = `${origin}/items/1`
 const other = `${origin}/items/2`
 const login = `${origin}/login`
 const broken = `${origin}/broken/1`
+const crashing = `${origin}/crashing/1`
 const note = `${origin}/notes/9`
 const settings = `${origin}/settings/1`
 const stats = `${origin}/stats/1`
@@ -38,7 +39,7 @@ const loginPage = () => ({
 const modalPage = ({ url, headers }) => {
   const redirectStack = JSON.parse(headers['x-inertia-modal-redirect-stack'] ?? '[]')
   const [, type, id] = relative(url).split('/')
-  const component = { broken: 'Broken', notes: 'Notes/Show' }[type] ?? 'Items/Show'
+  const component = { broken: 'Broken', crashing: 'Crashing', notes: 'Notes/Show' }[type] ?? 'Items/Show'
 
   return {
     header: 'x-inertia-modal',
@@ -212,7 +213,26 @@ const Login = ({ attempts }) => {
 // The component of a modal that fails to load, such as a chunk that a deploy removed.
 let brokenLoads = 0
 
+// The component of a modal that is a new one every time it loads. Only the first one crashes.
+let crashingLoads = 0
+
+const loadCrashing = () => {
+  const crashes = crashingLoads++ === 0
+
+  return ({ title }) => {
+    if (crashes) {
+      throw new Error('Failed to render the component')
+    }
+
+    return useModal().show ? h('dialog', null, title) : null
+  }
+}
+
 const resolve = (name) => {
+  if (name === 'Crashing') {
+    return loadCrashing()
+  }
+
   if (name === 'Broken') {
     brokenLoads++
 
@@ -349,10 +369,12 @@ test('a modal whose component fails to load leaves the page, and loads again the
 
     assert.equal(container.textContent, 'Items')
 
+    const loads = brokenLoads
+
     router.visit(list)
     await until(() => tab.url === list)
     router.visit(broken)
-    await until(() => brokenLoads === 2 && errors.length > 1)
+    await until(() => brokenLoads > loads && errors.length > 1)
 
     assert.equal(container.textContent, 'Items')
   } finally {
@@ -381,6 +403,32 @@ test('a modal whose component failed loads again when the history brings it back
     await until(() => brokenLoads > loads)
 
     assert.equal(container.textContent, 'Items')
+  } finally {
+    console.error = report
+  }
+})
+
+test('a modal that crashed loads again when the history brings it back', async () => {
+  const errors = []
+  const report = console.error
+  console.error = (error) => errors.push(error)
+
+  try {
+    router.visit(list)
+    await until(() => tab.url === list)
+
+    router.visit(crashing)
+    await until(() => errors.length > 0)
+
+    assert.equal(container.textContent, 'Items')
+
+    await tab.go(-1)
+    await until(() => tab.url === list)
+
+    await tab.go(1)
+    await until(() => dialog()?.textContent === 'Item 1')
+
+    assert.equal(crashingLoads, 2)
   } finally {
     console.error = report
   }

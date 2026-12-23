@@ -639,18 +639,56 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
 
 let resolver;
 
-const setResolver = (callback) => {
-  resolver = callback;
-};
+// The modal that loaded last.
+let latest;
 
-const resolveComponent = async (name) => {
-  if (!resolver) {
-    throw new Error('Inertia Modal requires a component resolver. Pass a resolve callback when installing the modal plugin.')
+/**
+ * Set the callback that loads the component of a modal by its name, or else the fallback,
+ * which also gets the page of the modal when that page isn't on the screen yet.
+ */
+const setResolver = (callback, fallback) => {
+  if (typeof (callback ?? fallback) !== 'function') {
+    throw new Error('The resolve option of Inertia Modal has to be a function.')
   }
 
-  const module = await resolver(name);
+  resolver = callback ? (name) => callback(name) : fallback;
+};
+
+const resolveComponent = async (name, page) => {
+  if (!resolver) {
+    throw new Error('Set up Inertia Modal first, with the `modal` plugin in Vue or `setupModal()` in React.')
+  }
+
+  const module = await resolver(name, page);
 
   return module.default || module
+};
+
+/**
+ * Load the component of a modal. Every modal loads it again, since an app may choose it by
+ * the page. The first call starts, and later ones for the same modal give the same result:
+ * a `promise` of the component, and the `component` itself once it is there. A modal that
+ * failed to load starts over, so one that failed before it rendered gets another try.
+ */
+const loadModal = ({ key, component: name }, page) => {
+  if (!latest || latest.key !== key || latest.name !== name) {
+    const loading = { key, name, promise: resolveComponent(name, page) };
+
+    loading.promise.then(
+      (component) => {
+        loading.component = component;
+      },
+      () => {
+        if (latest === loading) {
+          latest = undefined;
+        }
+      },
+    );
+
+    latest = loading;
+  }
+
+  return latest
 };
 
 const page = usePage();
@@ -660,8 +698,8 @@ const props = computed(() => modal$1.value?.props);
 const show = ref(false);
 const vnode = ref();
 
-let componentName;
-let component;
+// The key, name and component of the modal that was rendered last.
+let rendered = {};
 
 const controller = createModalController({
   router,
@@ -673,14 +711,16 @@ const controller = createModalController({
       return
     }
 
-    const name = current.component;
+    const { key, component: name } = current;
 
-    if (name !== componentName) {
-      componentName = name;
-      component = defineAsyncComponent(() => resolveComponent(name));
+    // Keep the component of the same modal, since another one would mount it again.
+    if (key !== rendered.key || name !== rendered.name) {
+      const component = loadModal(current).component ?? defineAsyncComponent(() => loadModal(current).promise);
+
+      rendered = { key, name, component };
     }
 
-    vnode.value = h(component, { ...current.props, key: current.key });
+    vnode.value = h(rendered.component, { ...current.props, key });
   },
   show: (visible) => {
     show.value = visible;
@@ -1316,6 +1356,12 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
     if (nextPage.props.modal?.backdropURL && nextPage.url === page.url) {
       nextPage.props.modal.backdropURL = backdropURL(page);
     }
+
+    // Inertia loads the component of the page now, before it shows the page. Loading the one
+    // of the modal at the same time shows them together.
+    if (nextPage.props.modal?.component) {
+      loadModal(nextPage.props.modal, nextPage);
+    }
   });
 
   // Inertia fires no event when a visit replaces a history entry, while the modal
@@ -1337,11 +1383,10 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
 
 const modal = {
   install(app, { resolve } = {}) {
-    if (typeof resolve !== 'function') {
-      throw new Error('Inertia Modal requires a resolve option when installing the plugin.')
-    }
+    // `usePage()` only has a part of the page data.
+    const currentPage = () => toRaw(app.config.globalProperties.$page);
 
-    setResolver(resolve);
+    setResolver(resolve, (name, page = currentPage()) => router.resolveComponent(name, page));
 
     // A server installs the plugin for every page it renders, but never visits one.
     if (typeof window === 'undefined') {
@@ -1353,8 +1398,7 @@ const modal = {
     followVisits({
       router,
       http,
-      // `usePage()` only has a part of the page data.
-      page: () => toRaw(app.config.globalProperties.$page),
+      page: currentPage,
       onModalChange: (callback) => watch(() => page.props?.modal, callback),
     });
   },

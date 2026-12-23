@@ -62,7 +62,7 @@ If you use TypeScript, add the alias to your `tsconfig.json` as well:
 
 ### Vue
 
-Set up the `modal` plugin with the same component resolver you use to render Inertia pages:
+Add the `modal` plugin to your app:
 
 ```javascript
 import { createInertiaApp } from '@inertiajs/vue3'
@@ -70,19 +70,29 @@ import { createApp, h } from 'vue'
 import { modal } from 'inertia-modal/vue'
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers'
 
-const pages = import.meta.glob('./Pages/**/*.vue')
-const resolve = (name) => resolvePageComponent(`./Pages/${name}.vue`, pages)
-
 createInertiaApp({
-  resolve,
+  resolve: (name) => resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob('./Pages/**/*.vue')),
   setup({ el, App, props, plugin }) {
     createApp({ render: () => h(App, props) })
       .use(plugin)
-      .use(modal, { resolve })
+      .use(modal)
       .mount(el)
   },
 })
 ```
+
+If your app has no `setup` callback, use `withApp` instead:
+
+```javascript
+createInertiaApp({
+  // ...
+  withApp(app) {
+    app.use(modal)
+  },
+})
+```
+
+Modals load like the pages of your app. To load them in another way, pass a `resolve` callback, such as `app.use(modal, { resolve: (name) => ... })`.
 
 Put the `Modal` component somewhere in your layout. This is where modals are rendered:
 
@@ -107,7 +117,7 @@ import { Modal } from 'inertia-modal/vue'
 
 ### React
 
-Set up modals with `setupModal()` in the `setup` callback, with the same component resolver you use to render Inertia pages and the first page:
+Set up modals with `setupModal()` in the `setup` callback, with the first page:
 
 ```jsx
 import { createInertiaApp } from '@inertiajs/react'
@@ -115,17 +125,29 @@ import { createRoot } from 'react-dom/client'
 import { setupModal } from 'inertia-modal/react'
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers'
 
-const pages = import.meta.glob('./Pages/**/*.jsx')
-const resolve = (name) => resolvePageComponent(`./Pages/${name}.jsx`, pages)
-
 createInertiaApp({
-  resolve,
+  resolve: (name) => resolvePageComponent(`./Pages/${name}.jsx`, import.meta.glob('./Pages/**/*.jsx')),
   setup({ el, App, props }) {
-    setupModal({ resolve, page: props.initialPage })
+    setupModal({ page: props.initialPage })
     createRoot(el).render(<App {...props} />)
   },
 })
 ```
+
+If your app has no `setup` callback, use `withApp` instead (Inertia 3.3 or newer, since older versions don't pass the page to it):
+
+```jsx
+createInertiaApp({
+  // ...
+  withApp(app, { page }) {
+    setupModal({ page })
+
+    return app
+  },
+})
+```
+
+As with Vue, `setupModal()` also accepts a `resolve` callback, to load modals in another way than pages.
 
 Put `<Modal />` in a persistent layout, as with Vue. Modals render inside Inertia's app there, where `usePage()` and Inertia's components work:
 

@@ -1,5 +1,5 @@
 import { usePage, router, http } from '@inertiajs/react';
-import { useSyncExternalStore, useRef, useLayoutEffect, createElement, Suspense, Component, lazy } from 'react';
+import { useSyncExternalStore, useRef, useLayoutEffect, createElement, Suspense, Component, useState, useEffect } from 'react';
 
 const path = (name) => `modal.props.${name}`;
 
@@ -14,18 +14,66 @@ const modalData = (names) => Array.isArray(names) ? names.map(path) : path(names
 
 let resolver;
 
-const setResolver = (callback) => {
-  resolver = callback;
-};
+// The modal that loaded last.
+let latest;
 
-const resolveComponent = async (name) => {
-  if (!resolver) {
-    throw new Error('Inertia Modal requires a component resolver. Pass a resolve callback when installing the modal plugin.')
+/**
+ * Set the callback that loads the component of a modal by its name, or else the fallback,
+ * which also gets the page of the modal when that page isn't on the screen yet.
+ */
+const setResolver = (callback, fallback) => {
+  if (typeof (callback ?? fallback) !== 'function') {
+    throw new Error('The resolve option of Inertia Modal has to be a function.')
   }
 
-  const module = await resolver(name);
+  resolver = callback ? (name) => callback(name) : fallback;
+};
+
+const resolveComponent = async (name, page) => {
+  if (!resolver) {
+    throw new Error('Set up Inertia Modal first, with the `modal` plugin in Vue or `setupModal()` in React.')
+  }
+
+  const module = await resolver(name, page);
 
   return module.default || module
+};
+
+/**
+ * Load the component of a modal. Every modal loads it again, since an app may choose it by
+ * the page. The first call starts, and later ones for the same modal give the same result:
+ * a `promise` of the component, and the `component` itself once it is there. A modal that
+ * failed to load starts over, so one that failed before it rendered gets another try.
+ */
+const loadModal = ({ key, component: name }, page) => {
+  if (!latest || latest.key !== key || latest.name !== name) {
+    const loading = { key, name, promise: resolveComponent(name, page) };
+
+    loading.promise.then(
+      (component) => {
+        loading.component = component;
+      },
+      () => {
+        if (latest === loading) {
+          latest = undefined;
+        }
+      },
+    );
+
+    latest = loading;
+  }
+
+  return latest
+};
+
+/**
+ * Forget a modal that loaded, so that it loads again, such as after it crashed. The next
+ * modal may have loaded since then, and stays.
+ */
+const forgetModal = ({ key }) => {
+  if (latest?.key === key) {
+    latest = undefined;
+  }
 };
 
 let page;
@@ -766,14 +814,25 @@ const useModal = () => {
   return { show, props: page.props.modal?.props, close: controller.close, redirect: controller.redirect }
 };
 
-const components = new Map();
+/**
+ * Renders a modal once its component is there. With `lazy()`, React would wait 300 ms before
+ * it shows a component that it had to load.
+ */
+const LoadedModal = ({ modal, props }) => {
+  const [loading] = useState(() => loadModal(modal));
+  const [error, setError] = useState();
+  const [, setLoaded] = useState(Boolean(loading.component));
 
-const componentNamed = (name) => {
-  if (!components.has(name)) {
-    components.set(name, lazy(async () => ({ default: await resolveComponent(name) })));
+  useEffect(() => {
+    loading.promise.then(() => setLoaded(true), setError);
+  }, [loading]);
+
+  if (error) {
+    throw error
   }
 
-  return components.get(name)
+  // The fixed key keeps the modal mounted when it has a prop named `key` that changes.
+  return loading.component ? createElement(loading.component, { ...props, key: 'modal' }) : null
 };
 
 /**
@@ -793,7 +852,7 @@ class ModalBoundary extends Component {
   }
 
   componentDidCatch() {
-    components.delete(this.props.modal.component);
+    forgetModal(this.props.modal);
   }
 
   render() {
@@ -843,15 +902,15 @@ const Modal = () => {
   // and `<Deferred>`. The modal above only has them after the layout effect.
   const { props } = onPage ?? modal;
 
-  // A new key for every modal, so that it starts with a fresh state. A prop named `key`
-  // can't take its place.
+  // A new key for every modal, so that it starts with a fresh state. Suspense keeps a modal
+  // that waits for something itself from hiding the page.
   return createElement(
     ModalBoundary,
     { key: modal.key, modal, renders },
     createElement(
       Suspense,
       { fallback: null },
-      createElement(componentNamed(modal.component), { ...props, key: modal.key }),
+      createElement(LoadedModal, { key: modal.component, modal, props }),
     ),
   )
 };
@@ -1466,6 +1525,12 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
     if (nextPage.props.modal?.backdropURL && nextPage.url === page.url) {
       nextPage.props.modal.backdropURL = backdropURL(page);
     }
+
+    // Inertia loads the component of the page now, before it shows the page. Loading the one
+    // of the modal at the same time shows them together.
+    if (nextPage.props.modal?.component) {
+      loadModal(nextPage.props.modal, nextPage);
+    }
   });
 
   // Inertia fires no event when a visit replaces a history entry, while the modal
@@ -1486,20 +1551,16 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
 };
 
 /**
- * Set up modals with the same component resolver that renders Inertia pages, and the first
- * page. Call this once, in the `setup` callback of `createInertiaApp()`, with
- * `page: props.initialPage`.
+ * Set up modals with the first page. Call this once, in the `setup` or `withApp` callback of
+ * `createInertiaApp()`. Modals load like the pages of the app, unless they get a `resolve`
+ * callback of their own.
  */
 const setupModal = ({ resolve, page } = {}) => {
-  if (typeof resolve !== 'function') {
-    throw new Error('Inertia Modal requires a resolve option.')
-  }
-
   if (!page) {
     throw new Error('Inertia Modal requires the first page: pass page: props.initialPage.')
   }
 
-  setResolver(resolve);
+  setResolver(resolve, (name, page = currentPage()) => router.resolveComponent(name, page));
 
   // A server sets up the app for every page it renders, but never visits one.
   if (typeof window === 'undefined') {
