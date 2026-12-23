@@ -4,8 +4,15 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v4.4.0...HEAD)
 
+### Added
+
+- A `wrapper` option for the Vue plugin and React's `setupModal()`: a component that renders around the modals, such as with the providers of the layout.
+
 ### Changed
 
+- Modals render after the page, outside its layout. Remove `<Modal />` from your layout, which no longer has to be persistent. Modals don't get what the layout provides anymore: pass that as the `wrapper`.
+- With server-side rendering, the server needs the Vue plugin or React's `setupModal()` as well, such as in `ssr.js`. Without it, Vue renders the whole page again in the browser.
+- In React, `setupModal()` takes the element of the app and returns the one to render: `setupModal(<App {...props} />)` instead of `setupModal({ page: props.initialPage })`. It requires Inertia 3.12.
 - Props of the page behind an open modal load from the URL of that page, through its own route and middleware, instead of through the modal.
 - A filter of the page behind a modal no longer ends up in the URL of the modal, or in the history, unless that URL already has the same parameter. To clear one, send an empty value instead of `undefined`.
 - A visit that names props of both the modal and the page behind it loads them in separate requests. For a form, the props of the page arrive after its `onSuccess` callback runs.

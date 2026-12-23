@@ -3,14 +3,14 @@ import { test } from 'node:test'
 import { createInertiaApp } from '@inertiajs/react'
 import { createElement as h } from 'react'
 import { renderToString } from 'react-dom/server'
-import { Modal, setupModal, useModal } from './react/index.js'
+import { setupModal, useModal } from './react/index.js'
 
 const Dialog = ({ secret }) => useModal().show ? h('div', null, secret) : null
 
-const Page = () => h('main', null, h('p', null, 'page'), h(Modal))
+const Page = () => h('p', null, 'page')
 
 // Shows the props of the modal of the page outside the modal, like a title in the layout.
-const TitledPage = () => h('main', null, h('h1', null, useModal().props?.secret ?? 'no modal'), h(Modal))
+const TitledPage = () => h('h1', null, useModal().props?.secret ?? 'no modal')
 
 const resolve = (name) => ({ Dialog, TitledPage })[name] ?? Page
 
@@ -19,11 +19,7 @@ const render = async (url, props = {}, component = 'Page') => {
     page: { component, url, version: null, props: { errors: {}, ...props } },
     render: renderToString,
     resolve,
-    setup: ({ App, props }) => {
-      setupModal({ resolve, page: props.initialPage })
-
-      return h(App, props)
-    },
+    setup: ({ App, props }) => setupModal(h(App, props), { resolve }),
   })
 
   // The page data is a part of the HTML as well.
@@ -53,3 +49,11 @@ test('useModal() gives the props of the modal of the page being rendered, like t
   }
 })
 
+test("a server renders pages with Inertia's automatic setup", async () => {
+  const renderPage = await createInertiaApp({ resolve, strictMode: true, withApp: (app) => setupModal(app) })
+  const { body } = await renderPage({ component: 'Page', url: '/items', version: null, props: { errors: {}, ...modalFor('Ann') } }, renderToString)
+  const html = body.replace(/<script.*?<\/script>/s, '')
+
+  assert.match(html, /<p>page<\/p>/)
+  assert.doesNotMatch(html, /secret/)
+})

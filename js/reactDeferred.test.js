@@ -8,7 +8,7 @@ import { origin, server } from './testing/browser.js'
 const { createInertiaApp, router } = await import('@inertiajs/react')
 const { createElement: h, lazy, Suspense } = await import('react')
 const { createRoot } = await import('react-dom/client')
-const { Modal, setupModal } = await import('./react/index.js')
+const { setupModal } = await import('./react/index.js')
 
 const firstPage = {
   component: 'Items/Index',
@@ -29,11 +29,11 @@ server.respond = ({ url, headers }) => ({
   version: null,
 })
 
-// A layout that React has to wait for, like a lazy one, so `<Modal>` renders later.
+// A layout that React has to wait for, like a lazy one, so the modal renders later.
 let loadLayout
 
 const Layout = lazy(() => new Promise((resolve) => {
-  loadLayout = () => resolve({ default: ({ children }) => h('main', null, children, h(Modal)) })
+  loadLayout = () => resolve({ default: ({ children }) => h('main', null, children) })
 }))
 
 const Index = () => h('p', null, 'Items')
@@ -56,8 +56,7 @@ test('the deferred props of a modal opened directly tell the server about the mo
     progress: false,
     resolve,
     setup({ App, props }) {
-      setupModal({ resolve, page: props.initialPage })
-      root.render(h(Suspense, { fallback: null }, h(App, props)))
+      root.render(h(Suspense, { fallback: null }, setupModal(h(App, props), { resolve })))
     },
   })
 

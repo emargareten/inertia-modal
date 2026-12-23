@@ -1,11 +1,10 @@
 import { router, usePage } from '@inertiajs/react'
 import { useSyncExternalStore } from 'react'
 import { createModalController } from '../core/modalController.js'
-import { currentPage, onModalChange } from './page.js'
+import { currentPage } from './page.js'
 
 // The modal to render, whether it shows, and how often a modal was rendered. Only changes
-// in the browser, since the controller only runs from the layout effects of `<Modal>` and
-// from changes of the page, which a server doesn't follow.
+// in the browser, since the controller only runs from the layout effects of `<Modals>`.
 let state = { modal: null, show: false, renders: 0 }
 const listeners = new Set()
 
@@ -21,14 +20,6 @@ export const controller = createModalController({
   show: (visible) => setState({ show: visible }),
   // React renders the modal right after the layout effect that changed it.
   afterRender: (callback) => setTimeout(callback),
-})
-
-// `<Modal>` updates the modal as it renders a page. A page without `<Modal>`, such as one
-// with another layout, still closes the modal, like it does in Vue.
-onModalChange(() => {
-  if (!currentPage()?.props?.modal) {
-    controller.update()
-  }
 })
 
 const subscribe = (listener) => {

@@ -3,14 +3,14 @@ import { test } from 'node:test'
 import { createInertiaApp } from '@inertiajs/vue3'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { Modal, modal, useModal } from './vue/index.js'
+import { modal, useModal } from './vue/index.js'
 
 const Dialog = {
   props: ['secret'],
   setup: ({ secret }) => () => useModal().show.value ? h('div', secret) : null,
 }
 
-const Page = { render: () => h('main', [h('p', 'page'), h(Modal)]) }
+const Page = { render: () => h('p', 'page') }
 
 const resolve = (name) => name === 'Dialog' ? Dialog : Page
 
@@ -41,4 +41,13 @@ test('a server never renders the modal of another request', async () => {
 
     await new Promise((resolve) => setTimeout(resolve))
   }
+})
+
+test("a server renders pages with Inertia's automatic setup", async () => {
+  const renderPage = await createInertiaApp({ resolve, withApp: (app) => app.use(modal) })
+  const { body } = await renderPage({ component: 'Page', url: '/items', version: null, props: { errors: {}, ...modalFor('Ann') } }, renderToString)
+  const html = body.replace(/<script.*?<\/script>/s, '')
+
+  assert.match(html, /<p>page<\/p>/)
+  assert.doesNotMatch(html, /secret/)
 })

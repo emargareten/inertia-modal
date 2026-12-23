@@ -69,6 +69,7 @@ const respond = (request) => [home, list].includes(request.url) ? listPage(reque
 let app
 let mounts = 0
 
+// Counts how often a page mounts. Modals have a component of their own.
 const component = {
   setup() {
     mounts++
@@ -84,7 +85,7 @@ await createInertiaApp({
   setup({ App, props, plugin }) {
     app = createApp({ render: () => h(App, props) })
       .use(plugin)
-      .use(modal, { resolve: () => component })
+      .use(modal, { resolve: () => ({ render: () => null }) })
 
     app.mount({})
   },
