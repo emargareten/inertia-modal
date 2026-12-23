@@ -49,7 +49,13 @@ export const holdBack = async (page, matches) => {
     }
   }
 
-  await page.route(matches, (route) => {
+  await page.route(() => true, (route) => {
+    const request = route.request()
+
+    if (!matches(new URL(request.url()), request)) {
+      return route.fallback()
+    }
+
     answers.push(answer(route))
     requested.resolve()
   })

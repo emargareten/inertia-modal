@@ -2,7 +2,9 @@ import { closeTask, expect, openTask, taskList, taskPanel, test } from './exampl
 
 /**
  * Waits for the deferred props. A request for them that is still running writes its older copy
- * of the session back, and the validation errors of a form are in the session.
+ * of the session back, and the validation errors and messages of a form are in the session.
+ * Call this before opening another modal, since the server still finishes a request that the
+ * page has cancelled by then.
  */
 const waitForDeferredProps = (page) => expect(page.getByText(/^(Counting tasks|Loading comments)…$/)).toHaveCount(0)
 
@@ -10,8 +12,8 @@ test('a new task is in the list once the modal has closed', async ({ page }) => 
   const dialog = page.getByRole('dialog', { name: 'Add a task' })
 
   await page.goto('/tasks')
-  await page.getByRole('link', { name: 'Add task' }).click()
   await waitForDeferredProps(page)
+  await page.getByRole('link', { name: 'Add task' }).click()
   await dialog.getByLabel('Title').fill('Taste everything')
   await dialog.getByRole('button', { name: 'Add task' }).click()
 
@@ -33,8 +35,8 @@ test('editing a task goes back to the task', async ({ page }) => {
 
   await page.goto('/tasks')
   await openTask(page, 'Open the doors')
-  await taskPanel(page).getByRole('link', { name: 'Edit' }).click()
   await waitForDeferredProps(page)
+  await taskPanel(page).getByRole('link', { name: 'Edit' }).click()
   await dialog.getByLabel('Title').fill('')
   await dialog.getByRole('button', { name: 'Save task' }).click()
 

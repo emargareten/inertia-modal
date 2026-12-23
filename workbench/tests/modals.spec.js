@@ -1,4 +1,4 @@
-import { closeTask, expect, openTask, taskList, taskPanel, test } from './example.js'
+import { closeTask, expect, holdBack, openTask, taskList, taskPanel, test } from './example.js'
 
 test('a task opens over the list and closes to it', async ({ page }) => {
   await page.goto('/tasks')
@@ -106,9 +106,14 @@ test('escape closes a panel and a dialog', async ({ page }) => {
 })
 
 test('the page loads its deferred props when a modal opens before they are there', async ({ page }) => {
+  const isForCounts = (url, request) => url.pathname === '/tasks' && request.headers()['x-inertia-partial-data'] === 'stats'
+  const counts = await holdBack(page, isForCounts)
+
   await page.goto('/tasks')
+  await counts.requested
   await expect(page.getByText('Counting tasks…')).toBeVisible()
   await openTask(page, 'Order flowers for the counter')
+  await counts.release()
 
   await expect(page.getByText('33 open, 12 done, 14 unread')).toBeVisible()
   await expect(taskPanel(page)).toContainText('Waiting for a reply from the supplier.')
