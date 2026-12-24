@@ -17,7 +17,7 @@ import { isSamePath, isSameURL } from './url.js'
  * was opened directly may have arrived since, while the modal stays open.
  */
 const isStillShown = (page, latest) => page.component === latest.component
-  || (page.props.modal?.key !== undefined && page.props.modal.key === latest.props.modal?.key)
+  || (page.props._modal?.key !== undefined && page.props._modal.key === latest.props._modal?.key)
 
 /**
  * Hook into Inertia's visits, so that a modal opens over the page on the screen and
@@ -34,7 +34,7 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
   const pageProps = createPageProps({ router, page: currentPage })
   const backdropLoader = createBackdropLoader({ router, page: currentPage, onModalChange })
   const track = () => {
-    trackEntry(Boolean(currentPage()?.props.modal?.component))
+    trackEntry(Boolean(currentPage()?.props._modal?.component))
 
     if (!backdropLoader.isLeaving()) {
       rememberModal(currentPage())
@@ -75,16 +75,16 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
 
         // The modal asked for this before the page behind it arrived. The page had the component
         // of the modal until then, and Inertia ignores a late response for another component.
-        if (backdrop === latest && answer.component === latest.props.modal?.openedAs && isSamePath(answer.url, latest.url)) {
+        if (backdrop === latest && answer.component === latest.props._modal?.openedAs && isSamePath(answer.url, latest.url)) {
           answer.component = latest.component
         }
 
         return rememberLoaded(applyBackdrop(backdrop, answer), props)
       })
       response.headers['x-inertia'] = 'true'
-    } else if ('x-inertia' in response.headers && page?.props.modal) {
+    } else if ('x-inertia' in response.headers && page?.props._modal) {
       response.data = parse(response.data)
-      response.data.props.modal ??= leaveOutModal(response.data.url)
+      response.data.props._modal ??= leaveOutModal(response.data.url)
     }
 
     return response
@@ -92,13 +92,13 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
 
   router.on('beforeUpdate', ({ detail: { page: nextPage } }) => {
     const page = currentPage()
-    const newModal = takeNewModal(nextPage.props.modal)
+    const newModal = takeNewModal(nextPage.props._modal)
 
     if (newModal) {
-      nextPage.props.modal = newModal
+      nextPage.props._modal = newModal
     }
 
-    const leftOutAt = leftOutBy(nextPage.props.modal)
+    const leftOutAt = leftOutBy(nextPage.props._modal)
     const part = takePartOfPage(nextPage)
 
     if (leftOutAt !== undefined) {
@@ -107,26 +107,26 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
       const staysOpen = nextPage.url === page.url && !isSameURL(leftOutAt, page.url)
         && nextPage.component === page.component
 
-      nextPage.props.modal = staysOpen ? page.props.modal : null
+      nextPage.props._modal = staysOpen ? page.props._modal : null
     }
 
-    if (part && page.props.modal) {
+    if (part && page.props._modal) {
       const isMoved = pageProps.movesPage(part)
 
       nextPage.url = isMoved ? followBackdrop(page.url, backdropURL(page), part.loadedFrom) : page.url
-      nextPage.props.modal = isMoved ? moveBackdrop(page, part.loadedFrom) : page.props.modal
+      nextPage.props._modal = isMoved ? moveBackdrop(page, part.loadedFrom) : page.props._modal
     }
 
-    const closesModal = Boolean(page.props.modal && !nextPage.props.modal)
-    const isRefreshed = Boolean(page.props.modal?.refresh && !nextPage.props.modal?.refresh)
+    const closesModal = Boolean(page.props._modal && !nextPage.props._modal)
+    const isRefreshed = Boolean(page.props._modal?.refresh && !nextPage.props._modal?.refresh)
 
     pageProps.update(nextPage)
     infiniteScroll.update(page, nextPage, closesModal || isRefreshed)
 
     // Inertia loads the component of the page now, before it shows the page. Loading the one
     // of the modal at the same time shows them together.
-    if (nextPage.props.modal?.component) {
-      loadModal(nextPage.props.modal, nextPage)
+    if (nextPage.props._modal?.component) {
+      loadModal(nextPage.props._modal, nextPage)
     }
   })
 

@@ -50,7 +50,7 @@ let keys = 0
 /** The page that a server renders for the URL of a modal that is opened directly. */
 const directPage = (url, { baseURL = list, props = {}, shared = {}, flash, ...rest } = {}) => page('Items/Show', url, {
   ...shared,
-  modal: {
+  _modal: {
     component: 'Items/Show',
     key: `modal-${++keys}`,
     redirectURL: baseURL,
@@ -64,7 +64,7 @@ const directPage = (url, { baseURL = list, props = {}, shared = {}, flash, ...re
 const modalResponse = ({ url, headers }, rest = {}) => ({
   header: 'x-inertia-modal',
   ...page('Items/Show', url, {
-    modal: {
+    _modal: {
       component: 'Items/Show',
       key: headers['x-inertia-modal-reload'] ? headers['x-inertia-modal-key'] : `modal-${++keys}`,
       redirectURL: headers['x-inertia-modal-redirect'],
@@ -77,7 +77,7 @@ const modalResponse = ({ url, headers }, rest = {}) => ({
 /** The response with only some props of the modal, such as its deferred ones. */
 const partialResponse = ({ url, headers }, props) => ({
   header: 'x-inertia-modal',
-  ...page(headers['x-inertia-partial-component'], url, { modal: { component: 'Items/Show', props } }),
+  ...page(headers['x-inertia-partial-component'], url, { _modal: { component: 'Items/Show', props } }),
 })
 
 let responses
@@ -133,7 +133,7 @@ test('a modal that is opened directly shows first, and the page behind it once t
   window.history.replaceState(null, '', item)
 
   await createInertiaApp({
-    page: directPage(item, { props: { history: undefined }, deferredProps: { default: ['modal.props.history'] } }),
+    page: directPage(item, { props: { history: undefined }, deferredProps: { default: ['_modal.props.history'] } }),
     progress: false,
     resolve: (name) => pages[name],
     setup: ({ App, props, plugin }) => createAppOnScreen({ render: () => h(App, props) }).use(plugin).use(modal).mount(screen),
@@ -159,7 +159,7 @@ test('a modal that is opened directly shows first, and the page behind it once t
 
   // Going back to the modal shows both at once.
   assert.equal(tab.state.page.component, 'Items/Index')
-  assert.equal(tab.state.page.props.modal.direct, undefined)
+  assert.equal(tab.state.page.props._modal.direct, undefined)
 
   current.redirect()
   await settle()
@@ -177,7 +177,7 @@ test('the page behind the modal loads its own deferred props, and the modal its 
 
   const release = holdBack(item)
 
-  await open(item, { deferredProps: { default: ['modal.props.history'] } })
+  await open(item, { deferredProps: { default: ['_modal.props.history'] } })
 
   assert.equal(shows(), '<main><p>items A stats</p></main><dialog>/items/1</dialog>')
 
@@ -193,7 +193,7 @@ test('the page keeps the shared props that it sets itself, and gets what only th
     responses[list] = () => page('Items/Index', list, ofPage, { sharedProps: Object.keys(ofModal) })
     await open(item, { shared: ofModal, sharedProps: Object.keys(ofModal) })
 
-    const { errors, modal, ...shown } = usePage().props
+    const { errors, _modal, ...shown } = usePage().props
 
     return shown
   }
@@ -250,7 +250,7 @@ test('shared props that changed while the page was loading stay', async () => {
   router.replaceProp('auth.unread', 0)
   await release()
 
-  const { modal, ...shown } = usePage().props
+  const { _modal, ...shown } = usePage().props
 
   assert.deepEqual(shown, { errors: { name: 'Required' }, cart: 1, auth: { user: { name: 'Ann' }, unread: 0, can: ['edit'] } })
 })
@@ -277,7 +277,7 @@ test('a form that names props of the page loads them after that page has arrived
   const release = holdBack(list)
 
   await open(item)
-  router.post(item, {}, { only: ['modal.props.title', 'stats'] })
+  router.post(item, {}, { only: ['_modal.props.title', 'stats'] })
   await settle()
 
   assert.deepEqual(requested(), ['/items', '/items/1'])
@@ -307,7 +307,7 @@ test('flash data shows once, along with the page behind the modal', async () => 
 
   assert.equal(shows(), '<main><p>items A B</p>Saved</main><dialog>/items/1</dialog>')
   assert.deepEqual(messages, ['Saved'])
-  assert.equal(tab.state.page.props.modal.flash, undefined)
+  assert.equal(tab.state.page.props._modal.flash, undefined)
 })
 
 test('the answer to a form that arrives before the page behind the modal keeps waiting for it', async () => {
@@ -354,7 +354,7 @@ test('validation errors do not lose the props that the modal was already loading
     const response = modalResponse(request)
 
     // The server keeps the key when there are errors.
-    response.props.modal.key = request.headers['x-inertia-modal-key']
+    response.props._modal.key = request.headers['x-inertia-modal-key']
     response.props.errors = { title: 'Required' }
 
     return response
@@ -363,7 +363,7 @@ test('validation errors do not lose the props that the modal was already loading
   const { [item]: respond } = responses
   const release = holdBack(item)
 
-  await open(item, { deferredProps: { default: ['modal.props.history'] } })
+  await open(item, { deferredProps: { default: ['_modal.props.history'] } })
   responses[item] = respond
   router.post(item)
   await settle()
@@ -490,7 +490,7 @@ test('the page gets a prop that loads once from the modal, when both have it', a
     'Items/Index', list, { items: 'A B', ...(headers['x-inertia-except-once-props'] !== 'stats' && { stats: 'loaded again' }) }, once('stats'),
   )
 
-  await open(item, { props: { stats: '3 open' }, ...once('modal.props.stats') })
+  await open(item, { props: { stats: '3 open' }, ...once('_modal.props.stats') })
 
   assert.equal(shows(), '<main><p>items A B 3 open</p></main><dialog>/items/1</dialog>')
 })
@@ -636,7 +636,7 @@ test('a page behind the modal that fails, or is not an Inertia page, loads in fu
   responses[list] = () => ({ ...page('Error', list), status: 403 })
   tab.loaded.length = 0
   await open(item)
-  router.replaceProp('modal.props.title', 'changed')
+  router.replaceProp('_modal.props.title', 'changed')
   await settle()
 
   assert.deepEqual(tab.loaded, [list])

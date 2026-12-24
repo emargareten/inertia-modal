@@ -78,7 +78,7 @@ export const modal = {
       router,
       http,
       page: currentPage,
-      onModalChange: (callback) => watch(() => page.props?.modal, callback),
+      onModalChange: (callback) => watch(() => page.props?._modal, callback),
     })
   },
 }

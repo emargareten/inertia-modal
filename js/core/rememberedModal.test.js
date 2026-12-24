@@ -9,7 +9,7 @@ const url = (path) => `${origin}${path}`
 const task = {
   url: '/tasks/5',
   props: {
-    modal: {
+    _modal: {
       component: 'Task',
       redirectURL: url('/items/1'),
       redirectStack: [url('/items')],
@@ -25,11 +25,11 @@ const fresh = { component: 'Task', key: 'fresh', redirectURL: url('/projects'), 
 const load = (path, modal = fresh) => {
   window.history.replaceState(null, '', path)
 
-  const page = { url: path, props: { modal } }
+  const page = { url: path, props: { _modal: modal } }
 
   restoreModal(page)
 
-  const { redirectURL, redirectStack, backdropURL, openedOver } = page.props.modal ?? {}
+  const { redirectURL, redirectStack, backdropURL, openedOver } = page.props._modal ?? {}
 
   return { redirectURL, redirectStack, backdropURL, openedOver }
 }
@@ -39,7 +39,7 @@ const open = (page) => {
   rememberModal(page)
 }
 
-const { component, ...remembered } = task.props.modal
+const { component, ...remembered } = task.props._modal
 const unknown = { redirectURL: url('/projects'), redirectStack: undefined, backdropURL: undefined, openedOver: undefined }
 
 test('a modal keeps what is behind it when the browser loads it again', () => {
@@ -61,7 +61,7 @@ test('a modal keeps what is behind it when the browser loads it again', () => {
   assert.deepEqual(load('/tasks/5', { ...fresh, refreshBackdrop: true }), remembered)
 
   // The page behind it is about to make way for the base page.
-  open({ ...task, props: { modal: { ...task.props.modal, refresh: { key: 'task', url: url('/items?filter=new') } } } })
+  open({ ...task, props: { _modal: { ...task.props._modal, refresh: { key: 'task', url: url('/items?filter=new') } } } })
   assert.equal(load('/tasks/5', { ...forced, redirectURL: url('/items?filter=new') }).backdropURL, url('/items?filter=new'))
   open(task)
 

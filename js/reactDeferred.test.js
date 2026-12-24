@@ -13,17 +13,17 @@ const firstPage = {
   component: 'Items/Index',
   props: {
     errors: {},
-    modal: { component: 'Items/Show', key: 'first', redirectURL: '/items', props: { title: 'Item 1' } },
+    _modal: { component: 'Items/Show', key: 'first', redirectURL: '/items', props: { title: 'Item 1' } },
   },
   url: '/items/1',
   version: null,
-  deferredProps: { default: ['modal.props.stats'] },
+  deferredProps: { default: ['_modal.props.stats'] },
 }
 
 server.respond = ({ url, headers }) => ({
   header: 'x-inertia-modal',
   component: 'Items/Index',
-  props: { errors: {}, modal: { component: 'Items/Show', key: headers['x-inertia-modal-key'] ?? 'new', props: { stats: 3 } } },
+  props: { errors: {}, _modal: { component: 'Items/Show', key: headers['x-inertia-modal-key'] ?? 'new', props: { stats: 3 } } },
   url: url.replace(origin, ''),
   version: null,
 })
@@ -58,6 +58,6 @@ test('the deferred props of a modal opened directly tell the server about the mo
 
   const { headers } = server.requests[0]
 
-  assert.equal(headers['x-inertia-partial-data'], 'modal.props.stats')
+  assert.equal(headers['x-inertia-partial-data'], '_modal.props.stats')
   assert.equal(headers['x-inertia-modal-key'], 'first')
 })

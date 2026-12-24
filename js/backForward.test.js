@@ -18,7 +18,7 @@ const pages = {
 
 const page = (component, modalProps, props = {}) => ({
   component,
-  props: { errors: {}, ...props, modal: { component: 'Items/Show', redirectURL: `${origin}/items`, props: {}, ...modalProps } },
+  props: { errors: {}, ...props, _modal: { component: 'Items/Show', redirectURL: `${origin}/items`, props: {}, ...modalProps } },
   url: '/items/1',
   version: null,
 })

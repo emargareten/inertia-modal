@@ -1,4 +1,4 @@
-const path = (name) => `modal.props.${name}`
+const path = (name) => `_modal.props.${name}`
 
 /**
  * Get the path of a modal prop, or of several, as Inertia names them in partial visits and

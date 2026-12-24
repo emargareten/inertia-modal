@@ -29,7 +29,7 @@ test('modals load with the resolve callback of the Inertia app', async () => {
   await createInertiaApp({
     page: {
       component: 'Items/Index',
-      props: { errors: {}, theme: 'light', modal: { component: 'Items/Show', key: 'first', redirectURL: '/items', props: { title: 'Item 1' } } },
+      props: { errors: {}, theme: 'light', _modal: { component: 'Items/Show', key: 'first', redirectURL: '/items', props: { title: 'Item 1' } } },
       url: '/items/1',
       version: null,
     },
@@ -67,7 +67,7 @@ test('an app can choose the component of a modal by the page', async () => {
       props: {
         errors: {},
         theme,
-        ...(title && { modal: { component: 'Items/Show', key: title, redirectURL: '/items', props: { title } } }),
+        ...(title && { _modal: { component: 'Items/Show', key: title, redirectURL: '/items', props: { title } } }),
       },
       url: url.replace(origin, ''),
       version: null,

@@ -24,8 +24,8 @@ class ModalAssertions
         $isDirectVisit = ! $response->baseResponse->headers->has(Header::INERTIA);
 
         $modal = $isDirectVisit
-            ? AssertableInertia::fromTestResponse($response)->toArray()['props']['modal'] ?? null
-            : $response->json('props.modal');
+            ? AssertableInertia::fromTestResponse($response)->toArray()['props']['_modal'] ?? null
+            : $response->json('props._modal');
 
         // The client only shows a modal that has a component.
         PHPUnit::assertTrue(is_array($modal) && isset($modal['component']), 'The response has no modal.');

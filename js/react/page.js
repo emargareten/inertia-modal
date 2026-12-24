@@ -19,7 +19,7 @@ export const onModalChange = (callback) => {
  * Take the page that is on the screen now.
  */
 export const showsPage = (nextPage) => {
-  const modalChanged = nextPage?.props?.modal !== page?.props?.modal
+  const modalChanged = nextPage?.props?._modal !== page?.props?._modal
 
   page = nextPage
 

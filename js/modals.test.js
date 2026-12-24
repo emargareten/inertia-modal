@@ -50,7 +50,7 @@ server.respond = ({ url, headers }) => ({ [list]: page('Items/Index', url), [log
   component: 'Items/Show',
   props: {
     errors: {},
-    modal: {
+    _modal: {
       component: 'Items/Show',
       key: url,
       redirectURL: headers['x-inertia-modal-redirect'],

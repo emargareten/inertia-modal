@@ -48,7 +48,7 @@ server.respond = ({ url, headers }) => ({
 })[url]?.() ?? {
   header: 'x-inertia-modal',
   ...page('Show', url, {
-    modal: {
+    _modal: {
       component: 'Show',
       key: `modal-${server.requests.length}`,
       refreshBackdrop: true,
@@ -96,7 +96,7 @@ test('an error page of the app does not replace the modal and the page', async (
   router.visit(`${origin}/items/2`)
   await until(() => failures.length > 0)
   // A change of the modal does not ask for the page again.
-  router.replaceProp('modal.props.title', 'changed')
+  router.replaceProp('_modal.props.title', 'changed')
   await shows('<p>items v4</p><dialog>changed</dialog>', `${origin}/items/2`)
 
   assert.deepEqual(failures, [403])

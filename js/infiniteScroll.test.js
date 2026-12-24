@@ -61,7 +61,7 @@ const modalPage = ({ url, headers }) => ({
   component: 'Items/Show',
   props: {
     errors: {},
-    modal: {
+    _modal: {
       component: 'Items/Show',
       key: `key-${server.requests.length}`,
       redirectURL: headers['x-inertia-modal-redirect'],
@@ -229,7 +229,7 @@ test('a list keeps all its pages when the modal over it loads the page again', a
     const response = respond(request)
 
     if (response.component === 'Items/Show') {
-      response.props.modal.refreshBackdrop = true
+      response.props._modal.refreshBackdrop = true
     }
 
     return response
@@ -246,7 +246,7 @@ test('a list keeps all its pages when the modal over it loads the page again', a
   assert.deepEqual(shown, [[1, 2, 3, 4, 5, 6]])
   assert.deepEqual(shownTitles(), newTitles(1, 2, 3, 4, 5, 6))
   assert.equal(currentPage().props.count, 2)
-  assert.equal(currentPage().props.modal.component, 'Items/Show')
+  assert.equal(currentPage().props._modal.component, 'Items/Show')
   assert.equal(tab.url, `${origin}/items/1`)
   assert.deepEqual(server.requests.map(({ url }) => relative(url)), ['/items/1', '/items', '/items?page=2', '/items?page=3'])
 
@@ -436,7 +436,7 @@ test('a page of the list that shows while a modal arrives stays', async () => {
   showPage.resolve()
   await settle()
 
-  assert.equal(currentPage().props.modal.component, 'Items/Show')
+  assert.equal(currentPage().props._modal.component, 'Items/Show')
   assert.deepEqual(shownIds(), [1, 2, 3, 4])
   assert.equal(currentPage().scrollProps.items.nextPage, 3)
 
@@ -460,7 +460,7 @@ test('a modal that reloads while the user leaves does not show over the next pag
   await settle()
 
   assert.equal(currentPage().component, 'Home')
-  assert.equal(currentPage().props.modal, null)
+  assert.equal(currentPage().props._modal, null)
   assert.equal(tab.url, home)
 })
 
@@ -478,7 +478,7 @@ test('a list is still refreshed when another modal opens right away', async () =
 
   assert.ok(server.requests.some(({ aborted }) => aborted))
   assert.equal(tab.url, `${origin}/items/2`)
-  assert.equal(currentPage().props.modal.component, 'Items/Show')
+  assert.equal(currentPage().props._modal.component, 'Items/Show')
   assert.deepEqual(shownTitles(), newTitles(1, 2, 3, 4))
 })
 

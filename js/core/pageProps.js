@@ -33,8 +33,8 @@ const splitVisit = (visit) => {
   }
 
   // This asks for everything of the page, and for nothing of the modal.
-  if (visit.except.includes('modal')) {
-    return { ofPage: { ...ofPage, except: ['modal', ...ofPage.except] }, ofModal: false }
+  if (visit.except.includes('_modal')) {
+    return { ofPage: { ...ofPage, except: ['_modal', ...ofPage.except] }, ofModal: false }
   }
 
   return { ofPage: ofPage.except.length > 0 && ofPage, ofModal: ofModal.except.length > 0 && ofModal }
@@ -93,7 +93,7 @@ export const followBackdrop = (modalURL, from, to) => {
  * unlike one that closes the modal or leads to another one.
  */
 const isReload = (visit, page, currentURL) => {
-  if (!page?.props.modal || !backdropURL(page) || visit.prefetch || visit.method !== 'get' || visit.headers[CLOSE_HEADER]) {
+  if (!page?.props._modal || !backdropURL(page) || visit.prefetch || visit.method !== 'get' || visit.headers[CLOSE_HEADER]) {
     return false
   }
 
@@ -128,7 +128,7 @@ const awaitedBy = (visit, page) => visit.deferredProps || visit.headers[BACKDROP
  */
 const moveAwaited = (modal, url) => modal.refresh?.url
   ? { ...modal, refresh: { ...modal.refresh, url } }
-  : moveBackdrop({ props: { modal } }, url)
+  : moveBackdrop({ props: { _modal: modal } }, url)
 
 // The part of a visit that is for the page behind the modal, next to a part for the modal.
 const PAGE_PART = Symbol('page part')
@@ -178,7 +178,7 @@ export const createPageProps = ({ router, page: currentPage }) => {
       const options = loadsPage ? { ...asked, only: asked.only.filter(isMissing), reset: asked.reset.filter(isMissing) } : asked
 
       // Without a modal, the page was loaded from its own URL.
-      if (props.modal && (!loadsPage || namesProps(options))) {
+      if (props._modal && (!loadsPage || namesProps(options))) {
         load(window.location.href, {
           ...options,
           // Another modal opened over the page in the meantime. Its visit is about to succeed.
@@ -231,7 +231,7 @@ export const createPageProps = ({ router, page: currentPage }) => {
     }
 
     if (visit[PAGE_URL]) {
-      router.replaceProp('modal', (modal) => moveAwaited(modal, visit[PAGE_URL]))
+      router.replaceProp('_modal', (modal) => moveAwaited(modal, visit[PAGE_URL]))
     }
   })
 
@@ -251,7 +251,7 @@ export const createPageProps = ({ router, page: currentPage }) => {
       const awaited = awaitedBy(visit, shown)
       const page = awaited === undefined
         ? shown
-        : { ...shown, props: { ...shown.props, modal: { ...shown.props.modal, backdropURL: awaited } } }
+        : { ...shown, props: { ...shown.props, _modal: { ...shown.props._modal, backdropURL: awaited } } }
       const currentURL = window.location.href
       const { [BACKDROP_HEADER]: given, ...headers } = visit.headers
       const { ofPage, ofModal } = splitVisit(visit)
@@ -305,7 +305,7 @@ export const createPageProps = ({ router, page: currentPage }) => {
         [BACKDROP_HEADER]: {
           url: givenURL ?? urlOfBackdrop(visit, page, currentURL),
           requestedAt: backdropURL(page),
-          openedOver: page.props.modal.openedOver,
+          openedOver: page.props._modal.openedOver,
           visitedURL: visit.url.href,
           // `<InfiniteScroll>` leaves the URL alone, for example.
           preserveUrl: visit.preserveUrl || givenURL !== undefined,
@@ -345,7 +345,7 @@ export const createPageProps = ({ router, page: currentPage }) => {
       // A poll may ask for the same props again, before the page is there.
       const isKnown = missing.some((options) => JSON.stringify(options) === JSON.stringify(leftOut))
 
-      if (!isKnown && (namesProps(asked) ? namesProps(leftOut) : asked.except.includes('modal'))) {
+      if (!isKnown && (namesProps(asked) ? namesProps(leftOut) : asked.except.includes('_modal'))) {
         missing.push(leftOut)
       }
     },

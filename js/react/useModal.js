@@ -16,7 +16,7 @@ const setState = (changes) => {
 
 export const controller = createModalController({
   router,
-  modal: () => currentPage()?.props?.modal,
+  modal: () => currentPage()?.props?._modal,
   render: (modal) => setState(modal ? { modal, renders: state.renders + 1 } : { modal }),
   show: (visible) => setState({ show: visible }),
   // React renders the modal right after the layout effect that changed it.
@@ -46,7 +46,7 @@ export const useModalState = () => {
   // A server renders pages of many users, who must not see each other's modals, so it only uses
   // the page. It only shows a modal that was opened directly.
   return typeof window === 'undefined' && isDirect(page)
-    ? { modal: page.props.modal, show: true, renders: 0 }
+    ? { modal: page.props._modal, show: true, renders: 0 }
     : browserState
 }
 
@@ -60,5 +60,5 @@ export const useModal = () => {
   const { show } = useModalState()
   const page = usePage()
 
-  return { show, props: page.props.modal?.props, close: controller.close, redirect: controller.redirect }
+  return { show, props: page.props._modal?.props, close: controller.close, redirect: controller.redirect }
 }

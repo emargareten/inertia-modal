@@ -12,7 +12,7 @@ const isAtURL = (remembered) => Boolean(remembered) && isSameURL(remembered.url,
  * What is behind the modal on the screen, or about to show there with `forceBase()`.
  */
 const behind = (page) => {
-  const { refresh, openedOver } = page.props.modal ?? {}
+  const { refresh, openedOver } = page.props._modal ?? {}
   const url = refresh?.url ?? backdropURL(page)
 
   return { backdropURL: url, openedOver: refresh?.url ?? openedOver ?? url }
@@ -23,7 +23,7 @@ const behind = (page) => {
  * loads its URL again, such as with a refresh. The server then only knows its base URL.
  */
 export const rememberModal = (page) => {
-  const modal = page?.props.modal
+  const modal = page?.props._modal
 
   if (!modal?.component) {
     return forgetModal()
@@ -65,7 +65,7 @@ export const rememberNextModal = (page, location, headers) => {
       redirects: beneath,
       ...behind(page),
       // Otherwise the modal on the screen loads again.
-      isOther: !page.props.modal || !isSameURL(url, page.url),
+      isOther: !page.props._modal || !isSameURL(url, page.url),
     })
   }
 }
@@ -84,7 +84,7 @@ const takeRemembered = () => {
  */
 export const restoreModal = (page) => {
   const remembered = takeRemembered()
-  const { modal } = page.props
+  const { _modal: modal } = page.props
 
   if (!remembered || !modal?.direct || modal.backdropURL) {
     return
@@ -97,7 +97,7 @@ export const restoreModal = (page) => {
     return
   }
 
-  page.props.modal = {
+  page.props._modal = {
     ...modal,
     // The server decides on the URL that a modal with `forceBase()` closes to.
     ...(!modal.forceBase && { redirectURL, ...(redirectStack.length > 0 && { redirectStack }) }),

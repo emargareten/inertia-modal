@@ -34,7 +34,7 @@ const isSameList = (items, otherItems) => items.length === otherItems.length
  * Tells pages apart, not counting the modal over them.
  */
 const pageId = (page) => {
-  const url = partLoadedFrom(page) ?? leftOutBy(page.props.modal) ?? backdropURL(page)
+  const url = partLoadedFrom(page) ?? leftOutBy(page.props._modal) ?? backdropURL(page)
   const { pathname } = new URL(url, window.location.href)
 
   return JSON.stringify([page.component, pathname])
@@ -286,7 +286,7 @@ export const createInfiniteScroll = ({ router, page: currentPage }) => {
   const backdropHeaders = (pageName, value) => {
     const page = currentPage()
 
-    if (!page.props.modal) {
+    if (!page.props._modal) {
       return {}
     }
 

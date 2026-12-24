@@ -23,7 +23,7 @@ const Task = {
   setup(props) {
     // A modal may close as soon as it mounts.
     onMounted(() => {
-      closesTo = usePage().props.modal.redirectURL
+      closesTo = usePage().props._modal.redirectURL
     })
 
     return () => h('dialog', [props.title, props.comments].filter(Boolean).join(' '))
@@ -39,9 +39,9 @@ const directPage = {
   component: 'Task',
   props: {
     errors: {},
-    modal: { component: 'Task', key: 'fresh', redirectURL: `${origin}/projects/1`, props: { title: 'Task 5' }, direct: true },
+    _modal: { component: 'Task', key: 'fresh', redirectURL: `${origin}/projects/1`, props: { title: 'Task 5' }, direct: true },
   },
-  deferredProps: { default: ['modal.props.comments'] },
+  deferredProps: { default: ['_modal.props.comments'] },
   url: '/tasks/5?tab=files',
   version: null,
 }
@@ -52,7 +52,7 @@ server.respond = ({ url, headers }) => headers['x-inertia-partial-data']
       ...directPage,
       deferredProps: undefined,
       component: headers['x-inertia-partial-component'],
-      props: { modal: { component: 'Task', props: { comments: 'comments' } } },
+      props: { _modal: { component: 'Task', props: { comments: 'comments' } } },
     }
   : { component: 'Items', props: { errors: {}, items: path(url) }, url: path(url), version: null }
 

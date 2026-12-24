@@ -12,7 +12,7 @@ export default function Create({ people }) {
 
     // Only loads the props of the modal, so that it stays mounted and can animate out. The
     // page behind it gets the new task when the modal has closed.
-    form.post('/tasks', { only: ['modal.props'], onSuccess: close })
+    form.post('/tasks', { only: ['_modal.props'], onSuccess: close })
   }
 
   return (

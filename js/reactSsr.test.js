@@ -27,7 +27,7 @@ const render = async (url, props = {}, component = 'Page', options = { resolve }
 }
 
 const modalFor = (user) => ({
-  modal: { component: 'Dialog', key: user, redirectURL: '/items', props: { secret: `secret of ${user}` } },
+  _modal: { component: 'Dialog', key: user, redirectURL: '/items', props: { secret: `secret of ${user}` } },
 })
 
 test('a server never renders the modal of another request', async () => {
@@ -45,14 +45,14 @@ test('a server renders a modal that is opened directly, inside the wrapper', asy
   const wrapper = ({ children }) => h('section', null, children)
 
   for (const user of ['Ann', 'Bob']) {
-    const { modal } = modalFor(user)
-    const html = await render('/items', { modal: { ...modal, direct: true } }, 'Dialog', { wrapper })
+    const { _modal: modal } = modalFor(user)
+    const html = await render('/items', { _modal: { ...modal, direct: true } }, 'Dialog', { wrapper })
 
     assert.match(html, new RegExp(`<section>.*<div>secret of ${user}</div>.*</section>`))
   }
 
   // The app may load modals in another way than pages, which only happens in the browser.
-  assert.doesNotMatch(await render('/items', { modal: { ...modalFor('Ann').modal, direct: true } }, 'Dialog'), /<(div>secret|!--\$)/)
+  assert.doesNotMatch(await render('/items', { _modal: { ...modalFor('Ann')._modal, direct: true } }, 'Dialog'), /<(div>secret|!--\$)/)
   assert.doesNotMatch(await render('/items', modalFor('Ann')), /secret/)
 })
 
