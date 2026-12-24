@@ -6,7 +6,7 @@ import { origin, server } from './testing/browser.js'
 // Inertia looks for a browser while it loads, so it comes after the fake one.
 const { App, createInertiaApp, router, usePage } = await import('@inertiajs/react')
 const { createContext, createElement: h, StrictMode, useContext, useEffect } = await import('react')
-const { setupModal, useModal } = await import('./react/index.js')
+const { setupModal, useModal, usePageUrl } = await import('./react/index.js')
 const { root, shows } = await import('./testing/reactRenderer.js')
 
 const list = `${origin}/items`
@@ -16,7 +16,13 @@ const broken = `${origin}/broken`
 const Locale = createContext('none')
 const Theme = createContext('none')
 
-const Layout = ({ children }) => h('main', null, children)
+let layoutURL
+
+const Layout = ({ children }) => {
+  layoutURL = usePageUrl()
+
+  return h('main', null, children)
+}
 
 // The providers of the layout, which the app also passes as the wrapper.
 let wrappersRemoved = 0
@@ -93,6 +99,7 @@ test('the wrapper stays when another modal opens, and goes with the last one', a
   await shows('<div><main><p>Items</p></main><section title="/items/2"><dialog>2,nl,dark</dialog></section></div>')
 
   assert.equal(wrappersRemoved, removed)
+  assert.equal(layoutURL, '/items')
 
   current.leave()
   await shows('<div><main><p>Items</p></main></div>', list)

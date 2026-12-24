@@ -397,6 +397,25 @@ const backdropURL = ({ url, props: { _modal: modal } }) => modal
   : url;
 
 /**
+ * The same URL for the app to use, in the form of Inertia's `usePage().url`: without the origin.
+ */
+const pageURL = (page) => {
+  // A server has no location. The base URL of a modal may be relative to its own URL.
+  const { pathname, search, hash } = new URL(backdropURL(page), new URL(page.url, 'http://localhost'));
+
+  return `${pathname}${search}${hash}`
+};
+
+/**
+ * The same as a server knows it, for what takes over the HTML of one. The browser may remember
+ * another URL than the base URL of the modal, from before a refresh.
+ */
+const serverPageURL = ({ url, props: { _modal: modal } }) => pageURL({
+  url,
+  props: { _modal: modal && { baseUrl: modal.baseUrl } },
+});
+
+/**
  * The modal of the page, after the page behind it was loaded from another URL, such as with a
  * filter.
  */
@@ -2707,7 +2726,7 @@ const controller = createModalController({
   afterRender: (callback) => setTimeout(callback),
 });
 
-const subscribe = (listener) => {
+const subscribe$1 = (listener) => {
   listeners.add(listener);
 
   return () => listeners.delete(listener)
@@ -2724,7 +2743,7 @@ const startWith = (modal) => {
 };
 
 const useModalState = () => {
-  const browserState = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const browserState = useSyncExternalStore(subscribe$1, snapshot, snapshot);
   const page = usePage();
 
   // A server renders pages of many users, who must not see each other's modals, so it only uses
@@ -2895,4 +2914,17 @@ const setupModal = (app, { wrapper, resolve } = {}) => {
   ))
 };
 
-export { modalData, setupModal, useModal };
+// The URL only changes with the page, which renders again then.
+const subscribe = () => () => {};
+
+/**
+ * The URL of the page itself, also while a modal is open over it. `usePage().url` and the address
+ * bar have the one of the modal then.
+ */
+const usePageUrl = () => {
+  const page = usePage();
+
+  return useSyncExternalStore(subscribe, () => pageURL(page), () => serverPageURL(page))
+};
+
+export { modalData, setupModal, useModal, usePageUrl };

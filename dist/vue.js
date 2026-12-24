@@ -1,5 +1,5 @@
 import { usePage, router, App, http } from '@inertiajs/vue3';
-import { computed, ref, watch, getCurrentInstance, inject, provide, h, defineAsyncComponent, nextTick, defineComponent, isVNode, cloneVNode, toRaw } from 'vue';
+import { computed, ref, watch, getCurrentInstance, inject, provide, h, defineAsyncComponent, nextTick, defineComponent, onMounted, isVNode, cloneVNode, toRaw } from 'vue';
 
 const path = (name) => name === undefined ? '_modal.props' : `_modal.props.${name}`;
 
@@ -395,6 +395,25 @@ const leftOutBy = (modal) => modal?.[LEFT_OUT];
 const backdropURL = ({ url, props: { _modal: modal } }) => modal
   ? modal.backdropURL ?? closeURLs(modal).at(-1)
   : url;
+
+/**
+ * The same URL for the app to use, in the form of Inertia's `usePage().url`: without the origin.
+ */
+const pageURL = (page) => {
+  // A server has no location. The base URL of a modal may be relative to its own URL.
+  const { pathname, search, hash } = new URL(backdropURL(page), new URL(page.url, 'http://localhost'));
+
+  return `${pathname}${search}${hash}`
+};
+
+/**
+ * The same as a server knows it, for what takes over the HTML of one. The browser may remember
+ * another URL than the base URL of the modal, from before a refresh.
+ */
+const serverPageURL = ({ url, props: { _modal: modal } }) => pageURL({
+  url,
+  props: { _modal: modal && { baseUrl: modal.baseUrl } },
+});
 
 /**
  * The modal of the page, after the page behind it was loaded from another URL, such as with a
@@ -2616,8 +2635,8 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
   return { update, close, leave }
 };
 
-const page = usePage();
-const modal$1 = computed(() => page.props?._modal);
+const page$1 = usePage();
+const modal$1 = computed(() => page$1.props?._modal);
 const props = computed(() => modal$1.value?.props);
 
 const show = ref(false);
@@ -2737,6 +2756,60 @@ const dropTeleportedModal = (start) => {
   return true
 };
 
+const page = usePage();
+const pageUrl = computed(() => pageURL(page));
+
+const SERVER_PAGE_URL = Symbol('inertia-modal page URL on a server');
+
+/**
+ * Give the app the URL that a server has for the page. While the server renders, `usePage()` may
+ * already have the page of another user, like for the modal. The browser needs it for a modal that
+ * it takes over from the HTML of the server.
+ */
+const provideServerPageUrl = () => provide(SERVER_PAGE_URL, ref(serverPageURL(page)));
+
+/**
+ * Whether the component is about to take over HTML of the server. Vue then gives it an element that
+ * is on the screen before it renders.
+ */
+const takesOver = ({ isMounted, vnode }) => !isMounted && Boolean(vnode.el?.isConnected);
+
+/**
+ * Start with the URL that the server had, since what renders first has to match its HTML. An
+ * asynchronous component takes that over later than the rest of the app.
+ */
+const startWithServerUrl = (serverPageUrl, component) => {
+  const isMounted = ref(false);
+  const update = () => {
+    isMounted.value = component.isMounted;
+  };
+
+  // Vue has no `onMounted()` for a call in a template, which renders right away.
+  onMounted(update, component);
+  nextTick(update);
+
+  return computed(() => isMounted.value ? pageUrl.value : serverPageUrl.value)
+};
+
+/**
+ * The URL of the page itself, also while a modal is open over it. `usePage().url` and the address
+ * bar have the one of the modal then.
+ */
+const usePageUrl = () => {
+  const component = getCurrentInstance();
+  const serverPageUrl = component && inject(SERVER_PAGE_URL, null);
+
+  if (!serverPageUrl) {
+    return pageUrl
+  }
+
+  if (typeof window === 'undefined') {
+    return serverPageUrl
+  }
+
+  return takesOver(component) ? startWithServerUrl(serverPageUrl, component) : pageUrl
+};
+
 const MODALS = Symbol('inertia-modal');
 let rendersModals = false;
 
@@ -2771,8 +2844,13 @@ const renderModals = () => {
     // A server does not load components while it renders.
     if (typeof window === 'undefined') {
       provideServerModal(component);
+      provideServerPageUrl();
     } else if (component && !dropTeleportedModal(getCurrentInstance().vnode.el)) {
       startWith(component);
+
+      if (isServerRendered()) {
+        provideServerPageUrl();
+      }
     }
 
     return () => {
@@ -2812,4 +2890,4 @@ const modal = {
   },
 };
 
-export { modal, modalData, useModal };
+export { modal, modalData, useModal, usePageUrl };

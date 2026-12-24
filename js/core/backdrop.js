@@ -117,6 +117,25 @@ export const backdropURL = ({ url, props: { _modal: modal } }) => modal
   : url
 
 /**
+ * The same URL for the app to use, in the form of Inertia's `usePage().url`: without the origin.
+ */
+export const pageURL = (page) => {
+  // A server has no location. The base URL of a modal may be relative to its own URL.
+  const { pathname, search, hash } = new URL(backdropURL(page), new URL(page.url, 'http://localhost'))
+
+  return `${pathname}${search}${hash}`
+}
+
+/**
+ * The same as a server knows it, for what takes over the HTML of one. The browser may remember
+ * another URL than the base URL of the modal, from before a refresh.
+ */
+export const serverPageURL = ({ url, props: { _modal: modal } }) => pageURL({
+  url,
+  props: { _modal: modal && { baseUrl: modal.baseUrl } },
+})
+
+/**
  * The modal of the page, after the page behind it was loaded from another URL, such as with a
  * filter.
  */

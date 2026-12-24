@@ -381,6 +381,19 @@ To clear a filter, send an empty value, such as `search: ''`, instead of `undefi
 
 Without `only` or `except`, `router.reload()` and `usePoll()` just reload the modal while it is open. To keep the page behind it polling, name its props: `usePoll(5000, { only: ['users'] })`.
 
+### Its own URL
+
+While a modal is open, `usePage().url` and the address bar have the URL of the modal. `usePageUrl()` gives the page its own URL, such as for the tab that it starts on after a refresh, or for the active item of a menu in the layout:
+
+```js
+import { usePageUrl } from 'inertia-modal/vue'
+
+const url = usePageUrl() // a ref with '/users?tab=roles'
+const isActive = (href) => url.value.startsWith(href)
+```
+
+In React, it's a plain string. Without a modal, it's the same as `usePage().url`.
+
 ### Refreshing it when a modal opens
 
 Call `refreshPage()` when opening the modal changes something on the page behind it, such as marking a message as read. The page then loads again once the modal is on the screen:

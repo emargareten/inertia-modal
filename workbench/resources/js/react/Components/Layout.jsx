@@ -1,8 +1,11 @@
 import { Link, router, usePage } from '@inertiajs/react'
+import { usePageUrl } from 'inertia-modal/react'
 import Toast from './Toast.jsx'
 
 export default function Layout({ children }) {
-  const { component, props: { invitation } } = usePage()
+  const { props: { invitation } } = usePage()
+  // The one of the page, also while a modal is open over it.
+  const pageUrl = usePageUrl()
 
   // The server redirects to a modal, which opens over the people page from anywhere.
   const accept = () => router.post(`/invitations/${invitation.id}`)
@@ -17,7 +20,8 @@ export default function Layout({ children }) {
               <Link
                 key={href}
                 href={href}
-                className={`rounded-md px-3 py-1.5 hover:bg-tile-800 ${component.startsWith(label) ? 'bg-tile-800' : ''}`}
+                className="rounded-md px-3 py-1.5 hover:bg-tile-800 aria-[current]:bg-tile-800"
+                aria-current={pageUrl.startsWith(href) ? 'page' : undefined}
               >
                 {label}
               </Link>

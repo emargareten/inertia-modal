@@ -1,8 +1,11 @@
 <script setup>
 import { Link, router, usePage } from '@inertiajs/vue3'
+import { usePageUrl } from 'inertia-modal/vue'
 import Toast from './Toast.vue'
 
 const page = usePage()
+// The one of the page, also while a modal is open over it.
+const pageUrl = usePageUrl()
 
 // The server redirects to a modal, which opens over the people page from anywhere.
 const accept = () => router.post(`/invitations/${page.props.invitation.id}`)
@@ -18,8 +21,8 @@ const accept = () => router.post(`/invitations/${page.props.invitation.id}`)
             v-for="[label, href] in [['Tasks', '/tasks'], ['People', '/people']]"
             :key="href"
             :href="href"
-            class="rounded-md px-3 py-1.5 hover:bg-tile-800"
-            :class="{ 'bg-tile-800': page.component.startsWith(label) }"
+            class="rounded-md px-3 py-1.5 hover:bg-tile-800 aria-[current]:bg-tile-800"
+            :aria-current="pageUrl.startsWith(href) ? 'page' : undefined"
           >
             {{ label }}
           </Link>
