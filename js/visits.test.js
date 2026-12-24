@@ -1500,6 +1500,8 @@ test('leave() accepts a plain `false` to reset the page and its scroll position'
   // Without the option, also when it is undefined, the page stays.
   await visit(item)
   assert.equal(await countMounts(() => close({ preserveState: undefined })), 0)
+  assert.equal(await countMounts(() => visit(item, { preserveState: undefined })), 0)
+  assert.deepEqual(await tab.scrolledTo(() => close({ preserveScroll: undefined })), [])
 
   await visit(item)
   assert.deepEqual(await tab.scrolledTo(() => close({ preserveScroll: false })), [[0, 0]])

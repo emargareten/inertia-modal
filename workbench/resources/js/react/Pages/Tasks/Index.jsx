@@ -1,5 +1,6 @@
 import { Deferred, Head, InfiniteScroll, Link, router } from '@inertiajs/react'
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { createTaskFilter } from '../../../createTaskFilter.js'
 
 export default function Index({ filters: { status, search }, tasks, stats }) {
@@ -8,7 +9,8 @@ export default function Index({ filters: { status, search }, tasks, stats }) {
   const taskFilter = useRef()
 
   useEffect(() => {
-    taskFilter.current = createTaskFilter(router, () => setFiltered((count) => count + 1))
+    // Right away, before the user scrolls the list that this replaces.
+    taskFilter.current = createTaskFilter(router, () => flushSync(() => setFiltered((count) => count + 1)))
 
     return () => taskFilter.current.stop()
   }, [])
