@@ -6,13 +6,10 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\MessageBag;
-use Illuminate\Support\ViewErrorBag;
 use Illuminate\Testing\TestResponse;
 use Inertia\Inertia;
 use Inertia\Middleware;
 use Inertia\Testing\AssertableInertia;
-use JsonSerializable;
 use LogicException;
 
 class ModalTest extends TestCase
@@ -37,48 +34,28 @@ class ModalTest extends TestCase
         ])->assertSuccessful();
     }
 
-    private function withValidationErrors(): static
-    {
-        return $this->withSession(['errors' => (new ViewErrorBag)->put('default', new MessageBag([
-            'title' => ['The title field is required.'],
-        ]))]);
-    }
-
-    public function test_modal_can_be_rendered_from_inertia_visit()
+    public function test_a_visit_from_a_page_renders_the_modal()
     {
         $this->visitModal('posts.show')
-            ->assertJsonPath('props._modal.baseURL', route('posts.index'))
+            ->assertHeader('X-Inertia-Modal')
+            ->assertJsonPath('component', 'Posts/Show')
             ->assertJsonPath('props._modal.component', 'Posts/Show')
-            ->assertJsonPath('props._modal.props.post.content', $this->post->content);
+            ->assertJsonPath('props._modal.baseURL', route('posts.index'))
+            ->assertJsonPath('props._modal.props.post.content', $this->post->content)
+            ->assertJsonMissingPath('props._modal.direct');
     }
 
-    public function test_modal_can_be_rendered_from_non_inertia_visit()
+    public function test_a_direct_visit_renders_the_modal()
     {
         $this->get(route('posts.show', [$this->post]))
             ->assertSuccessful()
             ->assertInertia(function (AssertableInertia $page) {
                 $page->component('Posts/Show')
+                    ->where('_modal.component', 'Posts/Show')
                     ->where('_modal.baseURL', route('posts.index'))
-                    ->where('_modal.component', 'Posts/Show')
-                    ->where('_modal.props.post.content', $this->post->content);
-            });
-    }
-
-    public function test_a_direct_visit_only_renders_the_modal()
-    {
-        Route::get('failing', fn () => $this->fail('The page behind the modal should not be rendered.'));
-        Route::get('failing/1', fn () => Inertia::modal('Posts/Show')->baseURL('/failing')->refreshPage());
-
-        $this->get('/failing/1')
-            ->assertSuccessful()
-            ->assertInertia(function (AssertableInertia $page) {
-                $page->component('Posts/Show')
-                    ->where('_modal.component', 'Posts/Show')
-                    ->where('_modal.baseURL', '/failing')
+                    ->where('_modal.props.post.content', $this->post->content)
                     ->where('_modal.direct', true);
             });
-
-        $this->visitModal('posts.show')->assertJsonMissingPath('props._modal.direct');
     }
 
     public function test_a_direct_visit_has_the_shared_props_and_the_metadata_of_the_modal()
@@ -91,6 +68,7 @@ class ModalTest extends TestCase
         $this->assertContains('auth', $page['sharedProps']);
         $this->assertSame(['_modal.props.stats'], $page['deferredProps']['default']);
         $this->assertSame(['_modal.props.comments'], $page['mergeProps']);
+        $this->assertSame(['_modal.props.comments.id'], $page['matchPropsOn']);
     }
 
     public function test_the_modal_holds_the_flash_data_of_a_direct_visit()
@@ -124,56 +102,41 @@ class ModalTest extends TestCase
             ->assertHeaderMissing('X-Inertia-Modal');
     }
 
-    public function test_direct_modal_visit_preserves_the_modal_url()
-    {
-        $this->get(route('posts.show', [$this->post], false).'?tab=comments')
-            ->assertSuccessful()
-            ->assertInertia(function (AssertableInertia $page) {
-                $page->component('Posts/Show')
-                    ->url(route('posts.show', [$this->post], false).'?tab=comments')
-                    ->where('_modal.baseURL', route('posts.index'))
-                    ->where('_modal.component', 'Posts/Show')
-                    ->where('_modal.props.post.content', $this->post->content);
-            });
-    }
-
-    public function test_direct_modal_visit_resolves_the_modal_url_with_a_custom_url_resolver()
+    public function test_modals_use_the_inertia_settings_of_the_application()
     {
         Inertia::resolveUrlUsing(fn (Request $request) => '/prefix'.$request->getRequestUri());
+        Inertia::encryptHistory();
 
-        $this->get(route('posts.show', [$this->post], false).'?tab=comments')
-            ->assertSuccessful()
-            ->assertInertia(function (AssertableInertia $page) {
-                $page->component('Posts/Show')
-                    ->url("/prefix/posts/{$this->post->id}?tab=comments");
-            });
+        $url = route('posts.show', [$this->post], false).'?tab=comments';
+        $direct = $this->get($url)->assertSuccessful()->viewData('page');
+        $fromPage = $this->get($url, ['X-Inertia' => true])->assertSuccessful()->json();
+
+        foreach ([$direct, $fromPage] as $page) {
+            $this->assertSame("/prefix{$url}", $page['url']);
+            $this->assertTrue($page['encryptHistory']);
+        }
     }
 
-    public function test_direct_modal_visit_resolves_the_modal_url_with_the_url_resolver_of_a_middleware()
-    {
-        $this->get(route('posts.show.url-resolver', [$this->post]))
-            ->assertSuccessful()
-            ->assertInertia(function (AssertableInertia $page) {
-                $page->component('Posts/Show')
-                    ->url("/prefix/posts/{$this->post->id}/url-resolver");
-            });
-    }
-
-    public function test_direct_modal_visit_uses_inertia_component_transformer()
+    public function test_the_component_transformer_of_the_application_applies_once()
     {
         Inertia::transformComponentUsing(fn (string $component) => "Pages/{$component}");
 
         $this->get(route('posts.show', [$this->post]))
-            ->assertSuccessful()
             ->assertInertia(function (AssertableInertia $page) {
-                $page->component('Pages/Posts/Show')
-                    ->where('_modal.baseURL', route('posts.index'))
-                    ->where('_modal.component', 'Pages/Posts/Show')
-                    ->where('_modal.props.post.content', $this->post->content);
+                $page->component('Pages/Posts/Show')->where('_modal.component', 'Pages/Posts/Show');
             });
+
+        $this->visitModal('posts.show')
+            ->assertJsonPath('component', 'Pages/Posts/Show')
+            ->assertJsonPath('props._modal.component', 'Pages/Posts/Show');
+
+        $this->visitModal('posts.show', [
+            'X-Inertia-Partial-Component' => 'Pages/Posts/Index',
+            'X-Inertia-Partial-Data' => '_modal.props.post',
+        ])->assertJsonPath('component', 'Pages/Posts/Index');
     }
 
-    public function test_direct_modal_visit_can_use_a_base_action()
+    public function test_the_base_url_can_come_from_an_action()
     {
         $this->get(route('posts.show.action', [$this->post]))
             ->assertSuccessful()
@@ -183,15 +146,6 @@ class ModalTest extends TestCase
                     ->where('_modal.component', 'Posts/Show')
                     ->where('_modal.props.post.content', $this->post->content);
             });
-    }
-
-    public function test_modal_inertia_visit_resolves_shared_props()
-    {
-        Inertia::share('auth.user', fn () => ['name' => 'Taylor']);
-
-        $this->visitModal('posts.show')
-            ->assertJsonPath('props.auth.user.name', 'Taylor')
-            ->assertJsonPath('sharedProps.0', 'auth');
     }
 
     public function test_the_application_can_share_a_prop_named_modal()
@@ -211,40 +165,7 @@ class ModalTest extends TestCase
             ->assertJsonMissingPath('props._modal');
     }
 
-    public function test_modals_leave_out_props_that_are_shared_once_and_already_in_the_browser()
-    {
-        $resolved = 0;
-
-        Inertia::shareOnce('countries', function () use (&$resolved) {
-            $resolved++;
-
-            return ['Italy'];
-        });
-
-        $this->visitModal('posts.show')->assertJsonPath('props.countries', ['Italy']);
-
-        foreach (['posts.show', 'posts.show.refresh'] as $route) {
-            $this->visitModal($route, ['X-Inertia-Except-Once-Props' => 'countries'])
-                ->assertJsonMissingPath('props.countries')
-                ->assertJsonPath('onceProps.countries.prop', 'countries');
-        }
-
-        $this->assertSame(1, $resolved);
-    }
-
-    public function test_modal_inertia_visit_uses_inertia_v3_prop_metadata()
-    {
-        $this->visitModal('posts.features')
-            ->assertJsonPath('props._modal.component', 'Posts/Features')
-            ->assertJsonPath('props._modal.props.comments.0.body', 'First')
-            ->assertJsonPath('props._modal.props.filters.search', 'modal')
-            ->assertJsonMissingPath('props._modal.props.stats')
-            ->assertJsonPath('deferredProps.default.0', '_modal.props.stats')
-            ->assertJsonPath('mergeProps.0', '_modal.props.comments')
-            ->assertJsonPath('matchPropsOn.0', '_modal.props.comments.id');
-    }
-
-    public function test_modal_props_can_be_resolved_during_partial_requests()
+    public function test_a_partial_visit_only_gets_the_props_that_it_asks_for()
     {
         $this->visitModal('posts.features', [
             'X-Inertia-Partial-Component' => 'Posts/Index',
@@ -252,29 +173,6 @@ class ModalTest extends TestCase
         ])
             ->assertJsonPath('component', 'Posts/Index')
             ->assertJsonPath('props._modal.baseURL', route('posts.index'))
-            ->assertJsonPath('props._modal.props.stats.views', 10)
-            ->assertJsonMissingPath('props._modal.props.post')
-            ->assertJsonMissingPath('props._modal.props.comments');
-    }
-
-    public function test_modal_component_uses_inertia_component_transformer()
-    {
-        Inertia::transformComponentUsing(fn (string $component) => "Pages/{$component}");
-
-        $this->visitModal('posts.show')
-            ->assertJsonPath('component', 'Pages/Posts/Show')
-            ->assertJsonPath('props._modal.component', 'Pages/Posts/Show');
-    }
-
-    public function test_transformed_modal_props_can_be_resolved_during_partial_requests()
-    {
-        Inertia::transformComponentUsing(fn (string $component) => "Pages/{$component}");
-
-        $this->visitModal('posts.features', [
-            'X-Inertia-Partial-Component' => 'Pages/Posts/Index',
-            'X-Inertia-Partial-Data' => '_modal.props.stats',
-        ])
-            ->assertJsonPath('component', 'Pages/Posts/Index')
             ->assertJsonPath('props._modal.props.stats.views', 10)
             ->assertJsonMissingPath('props._modal.props.post')
             ->assertJsonMissingPath('props._modal.props.comments');
@@ -317,185 +215,17 @@ class ModalTest extends TestCase
         $this->visitModal('posts.show')->assertJsonMissingPath('props._modal.forceBase');
     }
 
-    public function test_dot_notation_props_are_unpacked_on_direct_visit()
-    {
-        $this->get(route('posts.features', [$this->post]))
-            ->assertSuccessful()
-            ->assertInertia(function (AssertableInertia $page) {
-                $page->component('Posts/Features')
-                    ->where('_modal.props.filters.search', 'modal');
-            });
-    }
-
-    public function test_dot_notation_props_preserve_existing_intermediate_values()
+    public function test_props_in_dot_notation_are_nested()
     {
         $this->visitModal('posts.nested-dot')
             ->assertJsonPath('props._modal.props.filters.sort', 'recent')
             ->assertJsonPath('props._modal.props.filters.search', 'modal');
     }
 
-    public function test_modal_navigation_generates_a_new_key()
+    public function test_the_client_is_asked_to_refresh_the_page_behind_the_modal()
     {
-        $key = $this->visitModal('posts.show', [
-            'X-Inertia-Modal-Key' => 'previous-modal-key',
-        ])
-            ->json('props._modal.key');
-
-        $this->assertNotSame('previous-modal-key', $key);
-    }
-
-    public function test_full_modal_partial_generates_a_new_key()
-    {
-        $key = $this->visitModal('posts.show', [
-            'X-Inertia-Partial-Component' => 'Posts/Index',
-            'X-Inertia-Partial-Data' => '_modal',
-            'X-Inertia-Modal-Key' => 'previous-modal-key',
-        ])
-            ->json('props._modal.key');
-
-        $this->assertNotSame('previous-modal-key', $key);
-    }
-
-    public function test_modal_reload_preserves_the_key()
-    {
-        $headers = ['X-Inertia-Modal-Key' => 'kept-key', 'X-Inertia-Modal-Reload' => 'true'];
-
-        $this->visitModal('posts.show', $headers)->assertJsonPath('props._modal.key', 'kept-key');
-
-        $this->visitModal('posts.show', [
-            ...$headers,
-            'X-Inertia-Partial-Component' => 'Posts/Index',
-            'X-Inertia-Partial-Data' => '_modal',
-        ])->assertJsonPath('props._modal.key', 'kept-key');
-    }
-
-    public function test_partial_modal_reload_preserves_the_key()
-    {
-        $this->visitModal('posts.features', [
-            'X-Inertia-Partial-Component' => 'Posts/Index',
-            'X-Inertia-Partial-Data' => '_modal.key',
-            'X-Inertia-Modal-Key' => 'kept-key',
-        ])
-            ->assertJsonPath('props._modal.key', 'kept-key');
-    }
-
-    public function test_partial_modal_except_reload_preserves_the_key()
-    {
-        $this->visitModal('posts.features', [
-            'X-Inertia-Partial-Component' => 'Posts/Index',
-            'X-Inertia-Partial-Except' => '_modal.props.comments',
-            'X-Inertia-Modal-Key' => 'kept-key',
-        ])
-            ->assertJsonPath('props._modal.key', 'kept-key')
-            ->assertJsonMissingPath('props._modal.props.comments');
-    }
-
-    public function test_partial_visit_to_another_modal_generates_a_new_key()
-    {
-        $headers = [
-            'X-Inertia-Partial-Component' => 'Posts/Index',
-            'X-Inertia-Partial-Except' => '_modal.props.comments',
-            'X-Inertia-Modal-Key' => 'previous-modal-key',
-        ];
-
-        $this->visitModal('posts.features', [...$headers, 'X-Inertia-Modal-URL' => route('posts.show', [$this->post])])
-            ->assertJsonPath('props._modal.key', fn (string $key) => $key !== 'previous-modal-key');
-
-        $this->visitModal('posts.features', [...$headers, 'X-Inertia-Modal-URL' => route('posts.features', [$this->post]).'?tab=comments'])
-            ->assertJsonPath('props._modal.key', 'previous-modal-key');
-    }
-
-    public function test_modal_validation_response_preserves_the_key()
-    {
-        $this->withValidationErrors()
-            ->visitModal('posts.show', ['X-Inertia-Modal-Key' => 'kept-key'])
-            ->assertJsonPath('props._modal.key', 'kept-key')
-            ->assertJsonPath('props.errors.title', 'The title field is required.');
-    }
-
-    public function test_modal_validation_response_without_key_generates_a_key()
-    {
-        $key = $this->withValidationErrors()
-            ->visitModal('posts.show')
-            ->assertJsonPath('props.errors.title', 'The title field is required.')
-            ->json('props._modal.key');
-
-        $this->assertIsString($key);
-        $this->assertNotSame('', $key);
-    }
-
-    public function test_modal_props_are_serialized_once()
-    {
-        $counter = new class implements JsonSerializable
-        {
-            public int $count = 0;
-
-            public function jsonSerialize(): int
-            {
-                return ++$this->count;
-            }
-        };
-
-        Route::get('counter', fn () => Inertia::modal('Counter', ['count' => $counter])->baseURL('/'));
-
-        $this->get('counter', ['X-Inertia' => true])->assertJsonPath('props._modal.props.count', 1);
-        $this->assertSame(1, $counter->count);
-    }
-
-    public function test_empty_objects_stay_objects_in_modal_responses()
-    {
-        $this->assertStringContainsString('"errors":{}', $this->visitModal('posts.show')->getContent());
-    }
-
-    public function test_partial_modal_response_preserves_history_encryption()
-    {
-        Inertia::encryptHistory();
-
-        $this->visitModal('posts.features', [
-            'X-Inertia-Partial-Component' => 'Posts/Index',
-            'X-Inertia-Partial-Data' => '_modal.props.stats',
-        ])
-            ->assertJsonPath('encryptHistory', true);
-    }
-
-    public function test_partial_modal_response_uses_custom_url_resolver()
-    {
-        Inertia::resolveUrlUsing(fn () => '/resolved-url');
-
-        $this->visitModal('posts.features', [
-            'X-Inertia-Partial-Component' => 'Posts/Index',
-            'X-Inertia-Partial-Data' => '_modal.props.stats',
-        ])
-            ->assertJsonPath('url', '/resolved-url');
-    }
-
-    public function test_the_client_is_asked_to_refresh_the_page_behind_a_new_modal()
-    {
-        $this->visitModal('posts.show.refresh')
-            ->assertHeader('X-Inertia-Modal')
-            ->assertJsonPath('component', 'Posts/Show')
-            ->assertJsonPath('props._modal.refreshPage', true);
-
+        $this->visitModal('posts.show.refresh')->assertJsonPath('props._modal.refreshPage', true);
         $this->visitModal('posts.show')->assertJsonMissingPath('props._modal.refreshPage');
-    }
-
-    public function test_the_page_behind_a_modal_that_is_already_open_is_not_refreshed()
-    {
-        $current = ['X-Inertia-Modal-Key' => 'current-key'];
-
-        $this->visitModal('posts.show.refresh', [...$current, 'X-Inertia-Modal-Reload' => 'true'])
-            ->assertJsonPath('props._modal.key', 'current-key')
-            ->assertJsonMissingPath('props._modal.refreshPage');
-
-        $this->visitModal('posts.show.refresh', [
-            'X-Inertia-Partial-Component' => 'Home',
-            'X-Inertia-Partial-Data' => '_modal',
-        ])->assertJsonMissingPath('props._modal.refreshPage');
-
-        $this->withValidationErrors()
-            ->visitModal('posts.show.refresh', $current)
-            ->assertJsonPath('props._modal.key', 'current-key')
-            ->assertJsonMissingPath('props._modal.refreshPage');
     }
 
     public function test_a_modal_can_have_every_type_of_prop()

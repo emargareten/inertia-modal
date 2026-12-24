@@ -11,7 +11,7 @@ const props = computed(() => modal.value?.props)
 const show = ref(false)
 const vnode = ref()
 
-// The key, name and component of the modal that was rendered last.
+// The key and component of the modal that was rendered last.
 let rendered = {}
 
 const controller = createModalController({
@@ -24,13 +24,11 @@ const controller = createModalController({
       return
     }
 
-    const { key, component: name } = current
+    const { key } = current
 
     // Keep the component of the same modal, since another one would mount it again.
-    if (key !== rendered.key || name !== rendered.name) {
-      const component = loadModal(current).component ?? defineAsyncComponent(() => loadModal(current).promise)
-
-      rendered = { key, name, component }
+    if (key !== rendered.key) {
+      rendered = { key, component: loadModal(current).component ?? defineAsyncComponent(() => loadModal(current).promise) }
     }
 
     vnode.value = h(rendered.component, { ...current.props, key })
@@ -54,9 +52,7 @@ if (typeof window !== 'undefined') {
  * component. HTML from a server has the modal in it, and has to match what renders first.
  */
 export const startWith = (component) => {
-  const { key, component: name } = modal.value
-
-  rendered = { key, name, component }
+  rendered = { key: modal.value.key, component }
   controller.update()
   show.value = isServerRendered()
 }

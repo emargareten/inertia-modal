@@ -36,14 +36,31 @@ const visit = async (url) => {
 
 after(() => router.flushAll())
 
-test('modals load with the resolve callback of the Inertia app', async () => {
-  await createInertiaApp({
-    page: {
-      component: 'Items/Index',
-      props: { errors: {}, theme: 'light', _modal: { component: 'Items/Show', key: 'first', baseURL: '/items', props: { title: 'Item 1' } } },
-      url: '/items/1',
-      version: null,
+const pageAt = (path, theme) => {
+  const title = path.split('/items/')[1]
+
+  return {
+    component: 'Items/Index',
+    props: {
+      errors: {},
+      theme,
+      ...(title && { _modal: { component: 'Items/Show', baseURL: '/items', props: { title } } }),
     },
+    url: path,
+    version: null,
+  }
+}
+
+test('modals load with the resolve callback of the Inertia app, which may choose them by the page', async () => {
+  let theme = 'dark'
+
+  server.respond = ({ url }) => ({
+    header: url.includes('/items/') ? 'x-inertia-modal' : 'x-inertia',
+    ...pageAt(url.replace(origin, ''), theme),
+  })
+
+  await createInertiaApp({
+    page: pageAt('/items', theme),
     progress: false,
     resolve: (name, page) => {
       resolved.push([name, page.url])
@@ -58,37 +75,9 @@ test('modals load with the resolve callback of the Inertia app', async () => {
     },
   })
 
-  await load()
-
-  assert.deepEqual(mounted, [['light', 'Item 1']])
-  assert.deepEqual(resolved.filter(([name]) => name === 'Items/Show'), [['Items/Show', '/items/1']])
-})
-
-test('an app can choose the component of a modal by the page', async () => {
-  let theme = 'dark'
-
-  server.respond = ({ url, headers }) => {
-    const title = url.split('/items/')[1]
-    // Only a reload of the modal keeps its key.
-    const key = headers['x-inertia-partial-data'] ? headers['x-inertia-modal-key'] : title
-
-    return {
-      header: title ? 'x-inertia-modal' : 'x-inertia',
-      component: 'Items/Index',
-      props: {
-        errors: {},
-        theme,
-        ...(title && { _modal: { component: 'Items/Show', key, baseURL: '/items', props: { title } } }),
-      },
-      url: url.replace(origin, ''),
-      version: null,
-    }
-  }
-
-  mounted.length = 0
-
-  await visit('/items')
   await visit('/items/2')
+
+  assert.deepEqual(resolved.filter(([name]) => name === 'Items/Show'), [['Items/Show', '/items/2']])
 
   // A modal that replaces another one is there as soon as its page is.
   let mountedWithPage

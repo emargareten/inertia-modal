@@ -94,7 +94,7 @@ export const Modals = ({ wrapper, loaded }) => {
   const content = key === modal.key && createElement(
     Contained,
     { key, modal, renders },
-    createElement(LoadedModal, { key: modal.component, modal, props, loaded }),
+    createElement(LoadedModal, { modal, props, loaded }),
   )
 
   return wrapper ? createElement(Contained, { modal, renders }, createElement(wrapper, null, content)) : content

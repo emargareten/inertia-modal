@@ -1,5 +1,5 @@
 import { CLOSE_HEADER, RETURN_HEADER } from './modalHeaders.js'
-import { isSameURL, onThisOrigin } from './url.js'
+import { isSamePath, isSameURL, onThisOrigin } from './url.js'
 
 /**
  * Where the modal and the modals beneath it close to, nearest first. The last one is the page
@@ -25,20 +25,6 @@ export const closeURL = (modal) => {
 
 const wantsReturn = (headers) => Object.entries(headers)
   .some(([name, value]) => name.toLowerCase() === RETURN_HEADER && value && value !== 'false')
-
-/**
- * The path of a URL as Laravel routes it. A link may encode other characters than `route()` does,
- * such as the `@` of an email address, or end with a slash.
- */
-const routePath = (url) => new URL(onThisOrigin(url)).pathname
-  .replace(/(%[\da-f]{2})+/gi, (encoded) => {
-    try {
-      return decodeURIComponent(encoded)
-    } catch {
-      return encoded
-    }
-  })
-  .replace(/\/+$/, '')
 
 /**
  * The parameters of a URL as PHP reads them: all values of a list or an object belong to one
@@ -67,7 +53,7 @@ const readParams = (url) => {
 const isSameModal = (url, otherURL, exactly) => {
   const [params, otherParams] = [url, otherURL].map(readParams)
 
-  return routePath(url) === routePath(otherURL)
+  return isSamePath(url, otherURL)
     && Object.keys({ ...params, ...otherParams }).every((name) => name in params && name in otherParams
       ? JSON.stringify(params[name]) === JSON.stringify(otherParams[name])
       : !exactly)
@@ -115,7 +101,7 @@ export const nextCloseURLs = (page, url, headers) => {
 
   // Between modals that share a path, the parameters are all that sets them apart. A page may
   // share the path of its modals as well.
-  const isExact = routePath(url) === routePath(shownURL)
+  const isExact = isSamePath(url, shownURL)
   const own = urls.findIndex((other, index) => isSameModal(url, other, isExact || index === urls.length - 1))
 
   return urls.slice(own + 1)

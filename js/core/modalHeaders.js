@@ -13,27 +13,5 @@ export const MERGE_INTENT_HEADER = 'X-Inertia-Infinite-Scroll-Merge-Intent'
 // writes it in.
 export const RETURN_HEADER = 'x-inertia-modal-return'
 
-/**
- * Whether the visit loads the modal again, like `router.reload()` and polling do. As
- * with any page, the modal then keeps its state, such as the input of a form.
- */
-const reloadsModal = (visit, currentURL) => visit.async
-  && visit.method === 'get'
-  && visit.preserveState === true
-  && visit.url.pathname === new URL(currentURL).pathname
-
-/**
- * Build the headers that tell the server about the modal a visit is made from, for it to know
- * whether it answers with the same one. Returns a new object, since the visit shares its headers
- * with the options of the caller.
- */
-export const modalHeaders = (visit, page, currentURL) => {
-  // There is no page yet when the app prefetches a page before it mounts.
-  const modal = page?.props?._modal
-
-  return {
-    ...visit.headers,
-    ...(modal && { 'X-Inertia-Modal-Key': modal.key, 'X-Inertia-Modal-URL': currentURL.split('#')[0] }),
-    ...(modal && reloadsModal(visit, currentURL) && { 'X-Inertia-Modal-Reload': 'true' }),
-  }
-}
+// Tells that a visit loads the modal on the screen again.
+export const RELOAD_HEADER = 'X-Inertia-Modal-Reload'

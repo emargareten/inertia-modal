@@ -49,7 +49,8 @@ export const stayAtModal = (response, url) => {
  * address bar, the one of the modal. It then cancels the visit when the user leaves the modal,
  * and does not take the response for one that leaves the modal.
  *
- * `onResponse()` gets every response, before Inertia does, with the headers of its request.
+ * `onResponse()` gets every response, before Inertia does, with the headers of its request and
+ * the page that was on the screen then.
  */
 export const sendToPages = ({ http, page: currentPage, onResponse }) => {
   const client = http.getClient()
@@ -82,7 +83,11 @@ export const sendToPages = ({ http, page: currentPage, onResponse }) => {
     return stayAtModal(readLazily(response, () => read(data, part)), part.url)
   }
 
-  const send = async (config) => onResponse(await client.request(config), config.headers ?? {})
+  const send = async (config) => {
+    const page = currentPage()
+
+    return onResponse(await client.request(config), config.headers ?? {}, page)
+  }
 
   const request = async (config) => {
     const { [BACKDROP_HEADER]: part, ...headers } = config.headers ?? {}

@@ -47,7 +47,7 @@ const page = (component, url, props = {}, rest = {}) => ({
 
 let keys = 0
 
-/** The page that a server renders for the URL of a modal that is opened directly. */
+/** The first page when a modal is opened directly, with the key that it gets before the app mounts. */
 const directPage = (url, { baseURL = list, props = {}, shared = {}, flash, ...rest } = {}) => page('Items/Show', url, {
   ...shared,
   _modal: {
@@ -61,12 +61,11 @@ const directPage = (url, { baseURL = list, props = {}, shared = {}, flash, ...re
 }, rest)
 
 /** The response for a modal that opens from a page. */
-const modalResponse = ({ url, headers }, rest = {}) => ({
+const modalResponse = ({ url }, rest = {}) => ({
   header: 'x-inertia-modal',
   ...page('Items/Show', url, {
     _modal: {
       component: 'Items/Show',
-      key: headers['x-inertia-modal-reload'] ? headers['x-inertia-modal-key'] : `modal-${++keys}`,
       baseURL: list,
       props: { title: path(url) },
     },
@@ -154,7 +153,6 @@ test('a modal that is opened directly shows first, and the page behind it once t
   const [{ headers }] = server.requests.filter(({ url }) => url === list)
 
   assert.equal(headers['x-inertia-modal-direct'], 'true')
-  assert.equal(headers['x-inertia-modal-redirect'], undefined)
   assert.equal(headers['x-inertia-modal-backdrop'], undefined)
 
   // Going back to the modal shows both at once.
@@ -353,8 +351,6 @@ test('validation errors do not lose the props that the modal was already loading
 
     const response = modalResponse(request)
 
-    // The server keeps the key when there are errors.
-    response.props._modal.key = request.headers['x-inertia-modal-key']
     response.props.errors = { title: 'Required' }
 
     return response
@@ -582,6 +578,14 @@ test('a page behind the modal that redirects to a fragment shows behind the moda
 
     assert.deepEqual(tab.loaded, [list])
   }
+})
+
+test('the page behind the modal loads from the origin of the browser', async () => {
+  // The server is behind a proxy.
+  await open(item, { baseURL: 'http://internal:8080/items' })
+
+  assert.equal(shows(), '<main><p>items A B</p></main><dialog>/items/1</dialog>')
+  assert.deepEqual(server.requests.map(({ url }) => url), [list])
 })
 
 test('the modal closes to the fragment of its base URL', async () => {

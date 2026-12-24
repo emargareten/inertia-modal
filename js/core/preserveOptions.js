@@ -8,9 +8,8 @@ import { isSameURL } from './url.js'
 const keepsCurrentPage = (page, current) => {
   const { _modal: modal } = page.props
 
-  // A modal only has a backdrop URL when it is shown over the page on the screen.
   if (modal && leftOutBy(modal) === undefined) {
-    return Boolean(modal.backdropURL)
+    return true
   }
 
   return Boolean(current?.props._modal)

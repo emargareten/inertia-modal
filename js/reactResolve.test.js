@@ -23,16 +23,32 @@ const themes = { light: themed('light'), dark: themed('dark') }
 /** Takes a moment, like `import()` does, also for a file that it loaded before. */
 const load = (component) => new Promise((resolve) => setTimeout(() => resolve(component)))
 
-test('modals load with the resolve callback of the Inertia app', async () => {
+const pageAt = (path, theme) => {
+  const title = path.split('/items/')[1]
+
+  return {
+    component: 'Items/Index',
+    props: {
+      errors: {},
+      theme,
+      ...(title && { _modal: { component: 'Items/Show', baseURL: '/items', props: { title } } }),
+    },
+    url: path,
+    version: null,
+  }
+}
+
+test('modals load with the resolve callback of the Inertia app, which may choose them by the page', async () => {
+  let theme = 'dark'
   let requested
 
+  server.respond = ({ url }) => ({
+    header: url.includes('/items/') ? 'x-inertia-modal' : 'x-inertia',
+    ...pageAt(url.replace(origin, ''), theme),
+  })
+
   await createInertiaApp({
-    page: {
-      component: 'Items/Index',
-      props: { errors: {}, theme: 'light', _modal: { component: 'Items/Show', key: 'first', baseURL: '/items', props: { title: 'Item 1' } } },
-      url: '/items/1',
-      version: null,
-    },
+    page: pageAt('/items', theme),
     progress: false,
     resolve: (name, page) => {
       resolved.push([name, page.url])
@@ -48,37 +64,14 @@ test('modals load with the resolve callback of the Inertia app', async () => {
     },
   })
 
-  await shows('<p>light</p><dialog>Item 1, light</dialog>')
-
-  // React waits 300 ms before it shows a component that `lazy()` had to load.
-  assert.ok(performance.now() - requested < 250)
-  assert.deepEqual(resolved.filter(([name]) => name === 'Items/Show'), [['Items/Show', '/items/1']])
-})
-
-test('an app can choose the component of a modal by the page', async () => {
-  let theme = 'dark'
-
-  server.respond = ({ url }) => {
-    const title = url.split('/items/')[1]
-
-    return {
-      header: title ? 'x-inertia-modal' : 'x-inertia',
-      component: 'Items/Index',
-      props: {
-        errors: {},
-        theme,
-        ...(title && { _modal: { component: 'Items/Show', key: title, baseURL: '/items', props: { title } } }),
-      },
-      url: url.replace(origin, ''),
-      version: null,
-    }
-  }
-
-  router.visit('/items')
   await shows('<p>dark</p>')
 
   router.visit('/items/2')
   await shows('<p>dark</p><dialog>2, dark</dialog>')
+
+  // React waits 300 ms before it shows a component that `lazy()` had to load.
+  assert.ok(performance.now() - requested < 250)
+  assert.deepEqual(resolved.filter(([name]) => name === 'Items/Show'), [['Items/Show', '/items/2']])
 
   // A modal that replaces another one is there as soon as its page is.
   let html

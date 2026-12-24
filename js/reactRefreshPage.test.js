@@ -50,7 +50,6 @@ server.respond = ({ url, headers }) => ({
   ...page('Show', url, {
     _modal: {
       component: 'Show',
-      key: `modal-${server.requests.length}`,
       refreshPage: true,
       props: { title: url.replace(origin, '') },
       baseURL: list,

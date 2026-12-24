@@ -27,30 +27,8 @@ const MERGE_INTENT_HEADER = 'X-Inertia-Infinite-Scroll-Merge-Intent';
 // writes it in.
 const RETURN_HEADER = 'x-inertia-modal-return';
 
-/**
- * Whether the visit loads the modal again, like `router.reload()` and polling do. As
- * with any page, the modal then keeps its state, such as the input of a form.
- */
-const reloadsModal = (visit, currentURL) => visit.async
-  && visit.method === 'get'
-  && visit.preserveState === true
-  && visit.url.pathname === new URL(currentURL).pathname;
-
-/**
- * Build the headers that tell the server about the modal a visit is made from, for it to know
- * whether it answers with the same one. Returns a new object, since the visit shares its headers
- * with the options of the caller.
- */
-const modalHeaders = (visit, page, currentURL) => {
-  // There is no page yet when the app prefetches a page before it mounts.
-  const modal = page?.props?._modal;
-
-  return {
-    ...visit.headers,
-    ...(modal && { 'X-Inertia-Modal-Key': modal.key, 'X-Inertia-Modal-URL': currentURL.split('#')[0] }),
-    ...(modal && reloadsModal(visit, currentURL) && { 'X-Inertia-Modal-Reload': 'true' }),
-  }
-};
+// Tells that a visit loads the modal on the screen again.
+const RELOAD_HEADER = 'X-Inertia-Modal-Reload';
 
 const comparable = (url) => {
   const { origin, pathname, searchParams } = new URL(url, window.location.href);
@@ -66,13 +44,23 @@ const comparable = (url) => {
 const isSameURL = (url, otherURL) => comparable(url) === comparable(otherURL);
 
 /**
- * Compare the paths of two URLs of the app.
+ * The path of a URL as Laravel routes it. A link may encode other characters than `route()` does,
+ * such as the `@` of an email address, or end with a slash.
  */
-const isSamePath = (url, otherURL) => {
-  const [path, otherPath] = [url, otherURL].map((href) => new URL(href, window.location.href).pathname);
+const routePath = (url) => new URL(url, window.location.href).pathname
+  .replace(/(%[\da-f]{2})+/gi, (encoded) => {
+    try {
+      return decodeURIComponent(encoded)
+    } catch {
+      return encoded
+    }
+  })
+  .replace(/\/+$/, '');
 
-  return path === otherPath
-};
+/**
+ * Whether two URLs of the app have the same path.
+ */
+const isSamePath = (url, otherURL) => routePath(url) === routePath(otherURL);
 
 /**
  * Give a URL that the server answered with the fragment of the URL that was requested, which the
@@ -135,20 +123,6 @@ const wantsReturn = (headers) => Object.entries(headers)
   .some(([name, value]) => name.toLowerCase() === RETURN_HEADER && value && value !== 'false');
 
 /**
- * The path of a URL as Laravel routes it. A link may encode other characters than `route()` does,
- * such as the `@` of an email address, or end with a slash.
- */
-const routePath = (url) => new URL(onThisOrigin(url)).pathname
-  .replace(/(%[\da-f]{2})+/gi, (encoded) => {
-    try {
-      return decodeURIComponent(encoded)
-    } catch {
-      return encoded
-    }
-  })
-  .replace(/\/+$/, '');
-
-/**
  * The parameters of a URL as PHP reads them: all values of a list or an object belong to one
  * parameter. Laravel writes the index of every value in a list, while Inertia leaves it out.
  */
@@ -175,7 +149,7 @@ const readParams = (url) => {
 const isSameModal = (url, otherURL, exactly) => {
   const [params, otherParams] = [url, otherURL].map(readParams);
 
-  return routePath(url) === routePath(otherURL)
+  return isSamePath(url, otherURL)
     && Object.keys({ ...params, ...otherParams }).every((name) => name in params && name in otherParams
       ? JSON.stringify(params[name]) === JSON.stringify(otherParams[name])
       : !exactly)
@@ -223,244 +197,10 @@ const nextCloseURLs = (page, url, headers) => {
 
   // Between modals that share a path, the parameters are all that sets them apart. A page may
   // share the path of its modals as well.
-  const isExact = routePath(url) === routePath(shownURL);
+  const isExact = isSamePath(url, shownURL);
   const own = urls.findIndex((other, index) => isSameModal(url, other, isExact || index === urls.length - 1));
 
   return urls.slice(own + 1)
-};
-
-// What Inertia remembers about the props of a page.
-const PAGE_METADATA = ['scrollProps', 'deferredProps', 'sharedProps', 'onceProps', 'rescuedProps', 'liveProps'];
-
-// What tells Inertia to merge the props of a partial response into those on the screen.
-const MERGE_METADATA = ['mergeProps', 'prependProps', 'deepMergeProps', 'matchPropsOn'];
-
-/**
- * Whether the path of a prop is the modal or something in it.
- */
-const isModalPath = (path) => typeof path === 'string' && (path === '_modal' || path.startsWith('_modal.'));
-
-/**
- * Metadata is a list of prop paths, or an object with such lists or with details
- * about a prop. The path of the prop is then the key or the `prop` of the details.
- */
-const filterMetadata = (metadata, belongs) => {
-  if (!metadata) {
-    return metadata
-  }
-
-  if (Array.isArray(metadata)) {
-    return metadata.filter(belongs)
-  }
-
-  return Object.fromEntries(
-    Object.entries(metadata)
-      .map(([key, value]) => [key, Array.isArray(value) ? value.filter(belongs) : value])
-      .filter(([key, value]) => Array.isArray(value) ? value.length > 0 : belongs(value.prop ?? key)),
-  )
-};
-
-const withoutModalPaths = (metadata) => filterMetadata(metadata, (path) => !isModalPath(path));
-
-const mergeMetadata = (current, incoming) => {
-  if (!current || !incoming) {
-    return incoming ?? current
-  }
-
-  if (Array.isArray(incoming)) {
-    return [...new Set([...current, ...incoming])]
-  }
-
-  const merged = { ...current };
-
-  for (const [key, value] of Object.entries(incoming)) {
-    merged[key] = Array.isArray(value) ? mergeMetadata(current[key], value) : value;
-  }
-
-  return merged
-};
-
-const valueAt = (props, path) => path.split('.').reduce((value, key) => value?.[key], props);
-
-/**
- * The deferred props of the page that did not arrive. Inertia drops the deferred props of
- * a page once a part of them has loaded, and cancels the requests for the rest when a modal
- * opens, so take them from the ones that the page had at first.
- */
-const missingDeferredProps = (page) => {
-  const groups = Object.entries(page.initialDeferredProps ?? page.deferredProps ?? {})
-    .map(([group, paths]) => [group, paths.filter((path) => valueAt(page.props, path) === undefined
-      && !page.rescuedProps?.includes(path))])
-    .filter(([, paths]) => paths.length > 0);
-
-  return groups.length > 0 ? Object.fromEntries(groups) : undefined
-};
-
-// Modals that replace another one, by their key, until their response is on the screen.
-const newModals = new Map();
-
-/**
- * Get the new modal that the page should have. Inertia merges the modal of a response into
- * the one on the screen when the visit asks for a part of the modal, such as with
- * `except: ['_modal.props.history']`, which would mix up the props of both.
- */
-const takeNewModal = (modal) => {
-  const newModal = newModals.get(modal?.key);
-
-  newModals.delete(modal?.key);
-
-  return newModal
-};
-
-/**
- * Forget the new modals of responses that were never put on the screen.
- */
-const forgetNewModals = () => newModals.clear();
-
-const LEFT_OUT = Symbol('left out');
-
-/**
- * Stands in for the modal in a response for another page while a modal is open. Inertia
- * keeps the props that a partial response leaves out, so it would keep the modal otherwise.
- * It remembers the URL of that page, which Inertia replaces when the visit keeps the URL.
- *
- * This is an array, since Inertia merges an object into the modal on the screen when the
- * visit asks for a part of the modal, such as with `except: ['_modal.props.history']`.
- */
-const leaveOutModal = (url) => Object.assign([], { [LEFT_OUT]: url });
-
-/**
- * The URL of the page that left out the modal, when the value stands in for a modal.
- */
-const leftOutBy = (modal) => modal?.[LEFT_OUT];
-
-/**
- * The key changes with every modal, except when a response has validation errors or
- * leaves the key out. The component then tells whether it is still the same modal,
- * unless the response leaves it out as well.
- */
-const isOtherModal = (current, modal) => Boolean(current && modal) && (
-  (modal.key ?? current.key) !== current.key
-  || (modal.component ?? current.component) !== current.component
-);
-
-/**
- * The URL of the page on the screen, not counting the modal over it. A modal that was opened
- * directly shows over the last of its close URLs.
- */
-const backdropURL = ({ url, props: { _modal: modal } }) => modal
-  ? modal.backdropURL ?? closeURLs(modal).at(-1)
-  : url;
-
-/**
- * The modal of the page, after the page behind it was loaded from another URL, such as with a
- * filter.
- */
-const moveBackdrop = (page, url) => ({
-  // Where the first of the modals opened, to tell whether the page behind it changed.
-  openedOver: backdropURL(page),
-  ...page.props._modal,
-  backdropURL: keepFragment(url, backdropURL(page)),
-});
-
-/**
- * What to load the page behind the modal from again, now that the response of a modal arrived:
- *
- * - `key`: tells this refresh apart from one that another modal asked for before.
- * - `url`: the base URL of a modal with `forceBase()`, when that is another page than the one on
- *   the screen.
- * - `shared`: the names of the props that came with the modal, which may have data that was
- *   flashed to the session for only that response.
- */
-const refreshFor = (page, { _modal: modal, ...shared }) => {
-  const refresh = modal?.refreshPage
-    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseURL, backdropURL(page)) ? modal.baseURL : undefined }
-    : page.props._modal?.refresh;
-
-  return refresh && { ...refresh, shared: [...new Set([...refresh.shared ?? [], ...Object.keys(shared)])] }
-};
-
-/**
- * Turn the response of a modal into the page on the screen with the modal over it. The headers
- * are the ones of the visit. Changes and returns the response.
- */
-const applyBackdrop = (currentPage, response, headers = {}) => {
-  const { _modal: modal } = response.props;
-  const currentModal = currentPage.props._modal;
-  const opensOtherModal = isOtherModal(currentModal, modal);
-  const refresh = refreshFor(currentPage, response.props);
-
-  // The props of another modal replace those of the current one.
-  if (opensOtherModal) {
-    for (const key of MERGE_METADATA) {
-      response[key] = withoutModalPaths(response[key]);
-    }
-  }
-
-  if (modal || currentModal) {
-    const { refreshPage, ...shown } = modal ?? currentModal;
-
-    response.props._modal = {
-      ...shown,
-      closeURLs: shown.forceBase ? [shown.baseURL] : nextCloseURLs(currentPage, response.url, headers),
-      ...(refresh && { refresh }),
-      backdropURL: backdropURL(currentPage),
-      openedOver: currentModal?.openedOver ?? backdropURL(currentPage),
-    };
-  }
-
-  // The page behind the modal still has to arrive, and shows the flash data once it is there.
-  if (currentModal?.direct || refresh?.url) {
-    Object.assign(response.props._modal, {
-      ...(currentModal?.direct && { direct: true }),
-      flash: { ...currentModal?.flash, ...response.flash },
-    });
-    response.flash = {};
-  }
-
-  if (opensOtherModal && modal.key) {
-    newModals.set(modal.key, response.props._modal);
-  }
-
-  // The page may still list props of a modal that was closed by a partial visit.
-  const replacesModal = opensOtherModal || !currentModal;
-
-  // Inertia merges a partial response into the page on the screen by itself, except for the
-  // names of the shared props, which may differ by route.
-  if (!modal?.key) {
-    response.sharedProps = mergeMetadata(currentPage.sharedProps, response.sharedProps);
-
-    // Going to another URL cancels the requests for deferred props of the page, which the
-    // response of a modal that opens with only some of its props does not bring back.
-    if (replacesModal) {
-      response.deferredProps = mergeMetadata(withoutModalPaths(missingDeferredProps(currentPage)), response.deferredProps);
-    }
-
-    return response
-  }
-
-  const currentMetadata = (key) => {
-    const metadata = key === 'deferredProps' ? missingDeferredProps(currentPage) : currentPage[key];
-
-    return replacesModal ? withoutModalPaths(metadata) : metadata
-  };
-
-  response.component = currentPage.component;
-  response.props = { ...currentPage.props, ...response.props };
-
-  for (const key of PAGE_METADATA) {
-    response[key] = mergeMetadata(currentMetadata(key), response[key]);
-  }
-
-  // Inertia uses these to load the deferred props again when the user comes back to
-  // a history entry. It takes them from the page on the screen when the response is
-  // partial, such as with `only: ['_modal']`, so add those of the modal there as well.
-  if (currentPage.initialDeferredProps) {
-    response.initialDeferredProps = mergeMetadata(currentMetadata('initialDeferredProps'), response.deferredProps);
-    currentPage.initialDeferredProps = response.initialDeferredProps;
-  }
-
-  return response
 };
 
 const isEmpty = (value) => (value ?? '') === '' || (typeof value === 'object' && Object.keys(value).length === 0);
@@ -533,6 +273,229 @@ const addChanges = (value, shared, before) => {
 };
 
 /**
+ * The shared prop of a page that arrives behind a modal. The screen already has that prop from
+ * the modal: `shared` now, and `before` when the page was requested.
+ */
+const mergeShared = (value, shared, before) => addChanges(fillFrom(value, before), shared, before);
+
+// What Inertia remembers about the props of a page.
+const PAGE_METADATA = ['scrollProps', 'deferredProps', 'sharedProps', 'onceProps', 'rescuedProps', 'liveProps'];
+
+// What tells Inertia to merge the props of a partial response into those on the screen.
+const MERGE_METADATA = ['mergeProps', 'prependProps', 'deepMergeProps', 'matchPropsOn'];
+
+/**
+ * Whether the path of a prop is the modal or something in it.
+ */
+const isModalPath = (path) => typeof path === 'string' && (path === '_modal' || path.startsWith('_modal.'));
+
+/**
+ * Metadata is a list of prop paths, or an object with such lists or with details
+ * about a prop. The path of the prop is then the key or the `prop` of the details.
+ */
+const filterMetadata = (metadata, belongs) => {
+  if (!metadata) {
+    return metadata
+  }
+
+  if (Array.isArray(metadata)) {
+    return metadata.filter(belongs)
+  }
+
+  return Object.fromEntries(
+    Object.entries(metadata)
+      .map(([key, value]) => [key, Array.isArray(value) ? value.filter(belongs) : value])
+      .filter(([key, value]) => Array.isArray(value) ? value.length > 0 : belongs(value.prop ?? key)),
+  )
+};
+
+const withoutModalPaths = (metadata) => filterMetadata(metadata, (path) => !isModalPath(path));
+
+const mergeMetadata = (current, incoming) => {
+  if (!current || !incoming) {
+    return incoming ?? current
+  }
+
+  if (Array.isArray(incoming)) {
+    return [...new Set([...current, ...incoming])]
+  }
+
+  const merged = { ...current };
+
+  for (const [key, value] of Object.entries(incoming)) {
+    merged[key] = Array.isArray(value) ? mergeMetadata(current[key], value) : value;
+  }
+
+  return merged
+};
+
+const valueAt = (props, path) => path.split('.').reduce((value, key) => value?.[key], props);
+
+/**
+ * The deferred props of the page that did not arrive. Inertia drops the deferred props of
+ * a page once a part of them has loaded, and cancels the requests for the rest when a modal
+ * opens, so take them from the ones that the page had at first.
+ */
+const missingDeferredProps = (page) => {
+  const groups = Object.entries(page.initialDeferredProps ?? page.deferredProps ?? {})
+    .map(([group, paths]) => [group, paths.filter((path) => valueAt(page.props, path) === undefined
+      && !page.rescuedProps?.includes(path))])
+    .filter(([, paths]) => paths.length > 0);
+
+  return groups.length > 0 ? Object.fromEntries(groups) : undefined
+};
+
+// Modals that replace another one, by their key, until their response is on the screen. Inertia
+// reads prefetched responses as soon as they arrive, so there may be several.
+const newModals = new Map();
+
+/**
+ * Get the new modal that the page should have. Inertia merges the modal of a response into
+ * the one on the screen when the visit asks for a part of the modal, such as with
+ * `except: ['_modal.props.history']`, which would mix up the props of both.
+ */
+const takeNewModal = (modal) => {
+  const newModal = newModals.get(modal?.key);
+
+  newModals.delete(modal?.key);
+
+  return newModal
+};
+
+/**
+ * Forget the new modals of responses that were never put on the screen.
+ */
+const forgetNewModals = () => newModals.clear();
+
+const LEFT_OUT = Symbol('left out');
+
+/**
+ * Stands in for the modal in a response for another page while a modal is open. Inertia
+ * keeps the props that a partial response leaves out, so it would keep the modal otherwise.
+ * It remembers the URL of that page, which Inertia replaces when the visit keeps the URL.
+ *
+ * This is an array, since Inertia merges an object into the modal on the screen when the
+ * visit asks for a part of the modal, such as with `except: ['_modal.props.history']`.
+ */
+const leaveOutModal = (url) => Object.assign([], { [LEFT_OUT]: url });
+
+/**
+ * The URL of the page that left out the modal, when the value stands in for a modal.
+ */
+const leftOutBy = (modal) => modal?.[LEFT_OUT];
+
+/**
+ * The URL of the page on the screen, not counting the modal over it. A modal that was opened
+ * directly shows over the last of its close URLs.
+ */
+const backdropURL = ({ url, props: { _modal: modal } }) => modal
+  ? modal.backdropURL ?? closeURLs(modal).at(-1)
+  : url;
+
+/**
+ * The modal of the page, after the page behind it was loaded from another URL, such as with a
+ * filter.
+ */
+const moveBackdrop = (page, url) => ({
+  // Where the first of the modals opened, to tell whether the page behind it changed.
+  openedOver: backdropURL(page),
+  ...page.props._modal,
+  backdropURL: keepFragment(url, backdropURL(page)),
+});
+
+/**
+ * What to load the page behind the modal from again, now that the response of a modal arrived:
+ *
+ * - `key`: tells this refresh apart from one that another modal asked for before.
+ * - `url`: the base URL of a modal with `forceBase()`, when that is another page than the one on
+ *   the screen.
+ * - `shared`: the names of the props that came with the modal, which may have data that was
+ *   flashed to the session for only that response.
+ */
+const refreshFor = (page, { _modal: modal, ...shared }) => {
+  const refresh = modal?.refreshPage
+    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseURL, backdropURL(page)) ? modal.baseURL : undefined }
+    : page.props._modal?.refresh;
+
+  return refresh && { ...refresh, shared: [...new Set([...refresh.shared ?? [], ...Object.keys(shared)])] }
+};
+
+/**
+ * Turn the response of a modal into the page on the screen with the modal over it. The headers
+ * are the ones of the visit. Changes and returns the response.
+ */
+const applyBackdrop = (currentPage, response, headers = {}) => {
+  const { _modal: modal } = response.props;
+  const currentModal = currentPage.props._modal;
+  const opensOtherModal = Boolean(currentModal && modal?.key && modal.key !== currentModal.key);
+  const refresh = refreshFor(currentPage, response.props);
+
+  // The props of another modal replace those of the current one.
+  if (opensOtherModal) {
+    for (const key of MERGE_METADATA) {
+      response[key] = withoutModalPaths(response[key]);
+    }
+  }
+
+  if (modal || currentModal) {
+    const { refreshPage, ...shown } = modal ?? currentModal;
+
+    response.props._modal = {
+      ...shown,
+      closeURLs: shown.forceBase ? [shown.baseURL] : nextCloseURLs(currentPage, response.url, headers),
+      ...(refresh && { refresh }),
+      backdropURL: backdropURL(currentPage),
+      openedOver: currentModal?.openedOver ?? backdropURL(currentPage),
+    };
+  }
+
+  // The page behind the modal still has to arrive, and shows the flash data once it is there.
+  if (currentModal?.direct || refresh?.url) {
+    Object.assign(response.props._modal, {
+      ...(currentModal?.direct && { direct: true }),
+      flash: { ...currentModal?.flash, ...response.flash },
+    });
+    response.flash = {};
+  }
+
+  if (opensOtherModal) {
+    newModals.set(modal.key, response.props._modal);
+  }
+
+  // Inertia merges a partial response into the page on the screen by itself, except for the
+  // names of the shared props, which may differ by route.
+  if (!modal?.key) {
+    response.sharedProps = mergeMetadata(currentPage.sharedProps, response.sharedProps);
+
+    return response
+  }
+
+  const currentMetadata = (key) => {
+    const metadata = key === 'deferredProps' ? missingDeferredProps(currentPage) : currentPage[key];
+
+    // The page may still list props of a modal that was closed by a partial visit.
+    return opensOtherModal || !currentModal ? withoutModalPaths(metadata) : metadata
+  };
+
+  response.component = currentPage.component;
+  response.props = { ...currentPage.props, ...response.props };
+
+  for (const key of PAGE_METADATA) {
+    response[key] = mergeMetadata(currentMetadata(key), response[key]);
+  }
+
+  // Inertia uses these to load the deferred props again when the user comes back to
+  // a history entry. It takes them from the page on the screen when the response is
+  // partial, such as with `only: ['_modal']`, so add those of the modal there as well.
+  if (currentPage.initialDeferredProps) {
+    response.initialDeferredProps = mergeMetadata(currentMetadata('initialDeferredProps'), response.deferredProps);
+    currentPage.initialDeferredProps = response.initialDeferredProps;
+  }
+
+  return response
+};
+
+/**
  * The page on the screen without the page behind its modal, which loads again, as if the modal
  * was opened directly. What came with the modal stays, such as shared props with flashed data.
  */
@@ -566,7 +529,7 @@ const addPage$1 = (page, response, loadedFrom, propsBefore) => {
   const names = page.sharedProps?.map((name) => name.split('.')[0]) ?? Object.keys(page.props);
   const shared = names
     .filter((name) => page.props[name] !== undefined)
-    .map((name) => [name, addChanges(fillFrom(response.props[name], propsBefore[name]), page.props[name], propsBefore[name])]);
+    .map((name) => [name, mergeShared(response.props[name], page.props[name], propsBefore[name])]);
 
   response.props = {
     ...response.props,
@@ -602,6 +565,128 @@ const addPage$1 = (page, response, loadedFrom, propsBefore) => {
   response.url = page.url;
 
   return response
+};
+
+/**
+ * Whether the page behind the modal stays on the screen, because a modal opens
+ * over it or because the modal closes and leads back to it.
+ */
+const keepsCurrentPage = (page, current) => {
+  const { _modal: modal } = page.props;
+
+  if (modal && leftOutBy(modal) === undefined) {
+    return true
+  }
+
+  return Boolean(current?.props._modal)
+    && page.component === current.component
+    && isSameURL(page.url, backdropURL(current))
+};
+
+/**
+ * Inertia carries the remembered state over whenever `preserveState` is set, before it asks
+ * the function for the answer. Forget that state when the page starts from scratch after all.
+ */
+const preserveStateWhen = (condition) => (page) => {
+  const preserve = condition(page);
+
+  if (!preserve) {
+    delete page.rememberedState;
+  }
+
+  return preserve
+};
+
+const hasErrors = (page) => Object.keys(page.props.errors ?? {}).length > 0;
+
+/**
+ * Keep the scroll position and state of the page behind a modal when a visit opens
+ * or closes the modal. Other options than Inertia's default are left alone.
+ *
+ * `currentPage()` gives the page on the screen.
+ */
+const preserveByDefault = (visit, currentPage) => {
+  const { preserveScroll, preserveState } = visit;
+
+  if (preserveScroll === false) {
+    visit.preserveScroll = (page) => keepsCurrentPage(page, currentPage());
+  }
+
+  if (preserveState === false) {
+    visit.preserveState = preserveStateWhen((page) => keepsCurrentPage(page, currentPage()));
+  } else if (currentPage()?.props._modal && (preserveState === 'errors' || typeof preserveState === 'function')) {
+    visit.preserveState = preserveStateWhen(preserveState === 'errors' ? hasErrors : preserveState);
+  }
+};
+
+/**
+ * Call back with the page that Inertia makes of the response to a visit. Its events do not
+ * tell which visit a page is from, while it asks a visit whether that page keeps its state.
+ */
+const whenAnswered = (visit, callback) => {
+  const { preserveState } = visit;
+
+  visit.preserveState = (page) => {
+    callback(page);
+
+    if (typeof preserveState === 'function') {
+      return preserveState(page)
+    }
+
+    return preserveState === 'errors' ? hasErrors(page) : preserveState
+  };
+};
+
+// The history of the browser keeps the keys, which may come from an earlier page load.
+const newKey = () => `${Date.now()}-${Math.random()}`;
+
+/**
+ * Whether the visit loads the modal again, like `router.reload()` and polling do. As
+ * with any page, the modal then keeps its state, such as the input of a form.
+ */
+const reloadsModal = (visit, page) => Boolean(page?.props._modal)
+  && visit.async
+  && visit.method === 'get'
+  && visit.preserveState === true
+  && visit.url.pathname === window.location.pathname;
+
+/**
+ * Give the modal of a response its key, which tells modals apart. A new modal gets a new one, so
+ * it does not take over the state of the previous one. The modal on the screen keeps its key when
+ * it loads again, and when the response has validation errors: its form must stay mounted to
+ * receive Inertia's `onError` callback. Only a part of it gets no key.
+ *
+ * The headers are the ones of the request, and the page is the one that was on the screen then.
+ */
+const giveKey = ({ url, props }, headers, page) => {
+  const { _modal: modal } = props;
+
+  if (!modal) {
+    return
+  }
+
+  const current = page?.props._modal;
+  const isSame = modal.component === current?.component;
+  const { 'X-Inertia-Partial-Data': only, 'X-Inertia-Partial-Except': except } = headers;
+
+  // Inertia adds this to the modal on the screen.
+  if (isSame && only && !only.split(',').includes('_modal')) {
+    return
+  }
+
+  const isCurrent = isSame && (
+    headers[RELOAD_HEADER]
+    || hasErrors({ props })
+    // Asks for all but a part of the modal, and did not lead to another one.
+    || (!only && except && isSamePath(url, page.url))
+  );
+
+  modal.key = isCurrent ? current.key : newKey();
+
+  // Only a modal that opens as a whole has the page behind it load again.
+  if (isCurrent || only || except) {
+    delete modal.refreshPage;
+  }
 };
 
 /**
@@ -703,14 +788,19 @@ const takeRemembered = () => {
 };
 
 /**
- * Give the modal of the first page the URLs that it had before the browser loaded it in full.
- * Changes the page, so call this before the app mounts: a modal may close as soon as it does.
+ * Give the modal of the first page a key, and the URLs that it had before the browser loaded it in
+ * full. Changes the page, so call this before the app mounts: a modal may close as soon as it does.
  */
 const restoreModal = (page) => {
   const remembered = takeRemembered();
-  const { _modal: modal } = page.props;
 
-  if (!remembered || !modal?.direct || modal.backdropURL) {
+  if (!page.props._modal?.direct || page.props._modal.key) {
+    return
+  }
+
+  const modal = page.props._modal = { ...page.props._modal, key: newKey() };
+
+  if (!remembered) {
     return
   }
 
@@ -804,7 +894,8 @@ const stayAtModal = (response, url) => {
  * address bar, the one of the modal. It then cancels the visit when the user leaves the modal,
  * and does not take the response for one that leaves the modal.
  *
- * `onResponse()` gets every response, before Inertia does, with the headers of its request.
+ * `onResponse()` gets every response, before Inertia does, with the headers of its request and
+ * the page that was on the screen then.
  */
 const sendToPages = ({ http, page: currentPage, onResponse }) => {
   const client = http.getClient();
@@ -837,7 +928,11 @@ const sendToPages = ({ http, page: currentPage, onResponse }) => {
     return stayAtModal(readLazily(response, () => read(data, part)), part.url)
   };
 
-  const send = async (config) => onResponse(await client.request(config), config.headers ?? {});
+  const send = async (config) => {
+    const page = currentPage();
+
+    return onResponse(await client.request(config), config.headers ?? {}, page)
+  };
 
   const request = async (config) => {
     const { [BACKDROP_HEADER]: part, ...headers } = config.headers ?? {};
@@ -874,77 +969,6 @@ const sendToPages = ({ http, page: currentPage, onResponse }) => {
   };
 
   http.setClient(Object.assign(Object.create(client), { request }));
-};
-
-/**
- * Whether the page behind the modal stays on the screen, because a modal opens
- * over it or because the modal closes and leads back to it.
- */
-const keepsCurrentPage = (page, current) => {
-  const { _modal: modal } = page.props;
-
-  // A modal only has a backdrop URL when it is shown over the page on the screen.
-  if (modal && leftOutBy(modal) === undefined) {
-    return Boolean(modal.backdropURL)
-  }
-
-  return Boolean(current?.props._modal)
-    && page.component === current.component
-    && isSameURL(page.url, backdropURL(current))
-};
-
-/**
- * Inertia carries the remembered state over whenever `preserveState` is set, before it asks
- * the function for the answer. Forget that state when the page starts from scratch after all.
- */
-const preserveStateWhen = (condition) => (page) => {
-  const preserve = condition(page);
-
-  if (!preserve) {
-    delete page.rememberedState;
-  }
-
-  return preserve
-};
-
-const hasErrors = (page) => Object.keys(page.props.errors ?? {}).length > 0;
-
-/**
- * Keep the scroll position and state of the page behind a modal when a visit opens
- * or closes the modal. Other options than Inertia's default are left alone.
- *
- * `currentPage()` gives the page on the screen.
- */
-const preserveByDefault = (visit, currentPage) => {
-  const { preserveScroll, preserveState } = visit;
-
-  if (preserveScroll === false) {
-    visit.preserveScroll = (page) => keepsCurrentPage(page, currentPage());
-  }
-
-  if (preserveState === false) {
-    visit.preserveState = preserveStateWhen((page) => keepsCurrentPage(page, currentPage()));
-  } else if (currentPage()?.props._modal && (preserveState === 'errors' || typeof preserveState === 'function')) {
-    visit.preserveState = preserveStateWhen(preserveState === 'errors' ? hasErrors : preserveState);
-  }
-};
-
-/**
- * Call back with the page that Inertia makes of the response to a visit. Its events do not
- * tell which visit a page is from, while it asks a visit whether that page keeps its state.
- */
-const whenAnswered = (visit, callback) => {
-  const { preserveState } = visit;
-
-  visit.preserveState = (page) => {
-    callback(page);
-
-    if (typeof preserveState === 'function') {
-      return preserveState(page)
-    }
-
-    return preserveState === 'errors' ? hasErrors(page) : preserveState
-  };
 };
 
 // Otherwise modals that lead to each other as the page behind them would keep loading.
@@ -1314,8 +1338,8 @@ const resolveComponent = async (name, page) => {
  * failed to load starts over, so one that failed before it rendered gets another try.
  */
 const loadModal = ({ key, component: name }, page) => {
-  if (!latest || latest.key !== key || latest.name !== name) {
-    const loading = { key, name, promise: resolveComponent(name, page) };
+  if (latest?.key !== key) {
+    const loading = { key, promise: resolveComponent(name, page) };
 
     loading.promise.then(
       (component) => {
@@ -2341,7 +2365,10 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
 
     const onAnswer = pageProps.request(visit);
 
-    visit.headers = modalHeaders(visit, currentPage(), window.location.href);
+    if (reloadsModal(visit, currentPage())) {
+      visit.headers[RELOAD_HEADER] = 'true';
+    }
+
     preserveByDefault(visit, currentPage);
 
     if (onAnswer) {
@@ -2349,7 +2376,7 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
     }
   });
 
-  const onResponse = (response, headers) => {
+  const onResponse = (response, headers, requestedFrom) => {
     const page = currentPage();
 
     if ('x-inertia-modal' in response.headers) {
@@ -2363,6 +2390,8 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
         const backdrop = page && !isStillShown(page, latest) ? page : latest;
         const answer = parse(data);
         const { props } = answer;
+
+        giveKey(answer, headers, requestedFrom);
 
         // The modal asked for this before the page behind it arrived. The page had the component
         // of the modal until then, and Inertia ignores a late response for another component.
@@ -2556,7 +2585,7 @@ const props = computed(() => modal$1.value?.props);
 const show = ref(false);
 const vnode = ref();
 
-// The key, name and component of the modal that was rendered last.
+// The key and component of the modal that was rendered last.
 let rendered = {};
 
 const controller = createModalController({
@@ -2569,13 +2598,11 @@ const controller = createModalController({
       return
     }
 
-    const { key, component: name } = current;
+    const { key } = current;
 
     // Keep the component of the same modal, since another one would mount it again.
-    if (key !== rendered.key || name !== rendered.name) {
-      const component = loadModal(current).component ?? defineAsyncComponent(() => loadModal(current).promise);
-
-      rendered = { key, name, component };
+    if (key !== rendered.key) {
+      rendered = { key, component: loadModal(current).component ?? defineAsyncComponent(() => loadModal(current).promise) };
     }
 
     vnode.value = h(rendered.component, { ...current.props, key });
@@ -2599,9 +2626,7 @@ if (typeof window !== 'undefined') {
  * component. HTML from a server has the modal in it, and has to match what renders first.
  */
 const startWith = (component) => {
-  const { key, component: name } = modal$1.value;
-
-  rendered = { key, name, component };
+  rendered = { key: modal$1.value.key, component };
   controller.update();
   show.value = isServerRendered();
 };

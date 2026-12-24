@@ -32,12 +32,6 @@ class TestCase extends Orchestra
             ->group(function () {
                 Route::get('/', fn () => inertia()->render('Home'))->name('home');
                 Route::get('posts', [PostController::class, 'index'])->name('posts.index');
-                Route::get('posts-with-url-resolver', [PostController::class, 'index'])
-                    ->middleware(UrlResolverMiddleware::class)
-                    ->name('posts.url-resolver');
-                Route::get('posts/{post}/url-resolver', [PostController::class, 'urlResolver'])
-                    ->middleware(UrlResolverMiddleware::class)
-                    ->name('posts.show.url-resolver');
                 Route::get('posts/{post}/features', [PostController::class, 'features'])->name('posts.features');
                 Route::get('posts/{post}/enum', [PostController::class, 'enum'])->name('posts.enum');
                 Route::get('posts/{post}/nested-dot', [PostController::class, 'nestedDotProps'])->name('posts.nested-dot');

@@ -19,7 +19,7 @@ const task = {
   },
 }
 
-const fresh = { component: 'Task', key: 'fresh', baseURL: url('/projects'), direct: true }
+const fresh = { component: 'Task', baseURL: url('/projects'), direct: true }
 
 /** What the modal gets when the browser loads the URL, where the server only knows its base URL. */
 const load = (path, modal = fresh) => {
@@ -65,9 +65,9 @@ test('a modal keeps what is behind it when the browser loads it again', () => {
   assert.equal(load('/tasks/5', { ...forced, baseURL: url('/items?filter=new') }).backdropURL, url('/items?filter=new'))
   open(task)
 
-  // Now a page without a modal, or one from the history, which has these itself.
+  // Now a page without a modal, or one that already got these.
   assert.equal(load('/tasks/5', null).closeURLs, undefined)
-  assert.equal(load('/tasks/5', { ...fresh, backdropURL: '/people' }).backdropURL, '/people')
+  assert.equal(load('/tasks/5', { ...fresh, key: 'fresh', backdropURL: '/people' }).backdropURL, '/people')
 
   open({ url: '/items', props: {} })
   assert.deepEqual(load('/tasks/5'), unknown)

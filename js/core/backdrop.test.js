@@ -54,13 +54,6 @@ test('the props of a new modal are not merged into those of the previous one', (
   assert.deepEqual(page.mergeProps, [])
 })
 
-test('the props of a modal that shows validation errors instead of another one are not merged', () => {
-  const response = modalResponse({ mergeProps: ['_modal.props.comments'] })
-  Object.assign(response.props._modal, { key: 'modal-1', component: 'Posts/Edit' })
-
-  assert.deepEqual(applyBackdrop(pageWithModal(), response).mergeProps, [])
-})
-
 test('a partial reload of the same modal merges its props', () => {
   const page = applyBackdrop(pageWithModal(), partialResponse({ mergeProps: ['_modal.props.comments'] }))
 

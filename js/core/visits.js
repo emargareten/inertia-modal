@@ -1,8 +1,9 @@
 import { applyBackdrop, backdropURL, forgetNewModals, leaveOutModal, leftOutBy, moveBackdrop, takeNewModal } from './backdrop.js'
 import { createBackdropLoader } from './backdropLoader.js'
 import { createInfiniteScroll } from './infiniteScroll.js'
-import { modalHeaders } from './modalHeaders.js'
+import { RELOAD_HEADER } from './modalHeaders.js'
 import { trackEntry } from './modalHistory.js'
+import { giveKey, reloadsModal } from './modalKey.js'
 import { createPageProps, followBackdrop, rememberLoaded } from './pageProps.js'
 import { sendToPages, takePartOfPage } from './pageRequests.js'
 import { flushModals, rememberPrefetched } from './prefetchedModals.js'
@@ -48,7 +49,10 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
 
     const onAnswer = pageProps.request(visit)
 
-    visit.headers = modalHeaders(visit, currentPage(), window.location.href)
+    if (reloadsModal(visit, currentPage())) {
+      visit.headers[RELOAD_HEADER] = 'true'
+    }
+
     preserveByDefault(visit, currentPage)
 
     if (onAnswer) {
@@ -56,7 +60,7 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
     }
   })
 
-  const onResponse = (response, headers) => {
+  const onResponse = (response, headers, requestedFrom) => {
     const page = currentPage()
 
     if ('x-inertia-modal' in response.headers) {
@@ -70,6 +74,8 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
         const backdrop = page && !isStillShown(page, latest) ? page : latest
         const answer = parse(data)
         const { props } = answer
+
+        giveKey(answer, headers, requestedFrom)
 
         // The modal asked for this before the page behind it arrived. The page had the component
         // of the modal until then, and Inertia ignores a late response for another component.

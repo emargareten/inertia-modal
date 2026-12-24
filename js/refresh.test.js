@@ -39,7 +39,7 @@ const directPage = {
   component: 'Task',
   props: {
     errors: {},
-    _modal: { component: 'Task', key: 'fresh', baseURL: `${origin}/projects/1`, props: { title: 'Task 5' }, direct: true },
+    _modal: { component: 'Task', baseURL: `${origin}/projects/1`, props: { title: 'Task 5' }, direct: true },
   },
   deferredProps: { default: ['_modal.props.comments'] },
   url: '/tasks/5?tab=files',

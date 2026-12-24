@@ -32,8 +32,8 @@ const resolveComponent = async (name, page) => {
  * failed to load starts over, so one that failed before it rendered gets another try.
  */
 export const loadModal = ({ key, component: name }, page) => {
-  if (!latest || latest.key !== key || latest.name !== name) {
-    const loading = { key, name, promise: resolveComponent(name, page) }
+  if (latest?.key !== key) {
+    const loading = { key, promise: resolveComponent(name, page) }
 
     loading.promise.then(
       (component) => {

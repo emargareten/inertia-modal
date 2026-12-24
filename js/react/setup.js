@@ -27,6 +27,10 @@ export const setupModal = (app, { wrapper, resolve } = {}) => {
 
   setResolver(resolve, (name, page = currentPage()) => router.resolveComponent(name, page))
 
+  if (typeof window !== 'undefined') {
+    restoreModal(initialPage)
+  }
+
   // The page of a modal that was opened directly has the component of the modal. The app may
   // load modals in another way than pages though.
   const loaded = isDirect(initialPage) && initialComponent && !resolve
@@ -35,14 +39,11 @@ export const setupModal = (app, { wrapper, resolve } = {}) => {
 
   // A server sets up the app for every page it renders, but never visits one.
   if (typeof window !== 'undefined') {
-    restoreModal(initialPage)
-
     if (loaded) {
       startWith(initialPage.props._modal)
     }
 
-    // Inertia loads the deferred props of the first page before it reports the page, and
-    // the modals may render later, such as when a lazy component makes React wait.
+    // A modal may already close in a layout effect, which React runs before the one of `<Modals>`.
     showsPage(initialPage)
     followVisits({ router, http, page: currentPage, onModalChange })
     followPages(router)

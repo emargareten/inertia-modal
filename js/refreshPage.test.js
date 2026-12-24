@@ -52,12 +52,9 @@ const page = (component, url, props = {}, rest = {}) => ({
   component, props: { errors: {}, ...props }, url: path(url), version: null, ...rest,
 })
 
-let keys = 0
-
-/** What the server answers for a modal, which has a new key unless it is already open. */
+/** What the server answers for a modal. */
 const modalResponse = ({ url, headers }, { base, refreshes = true, shared = {}, ...rest } = {}) => {
   const isDirect = Boolean(headers['x-inertia-modal-direct'])
-  const isOpen = Boolean(headers['x-inertia-modal-reload'])
 
   return {
     ...(!isDirect && { header: 'x-inertia-modal' }),
@@ -65,11 +62,10 @@ const modalResponse = ({ url, headers }, { base, refreshes = true, shared = {}, 
       ...shared,
       _modal: {
         component: 'Items/Show',
-        key: isOpen ? headers['x-inertia-modal-key'] : `modal-${++keys}`,
         baseURL: base ?? list,
         props: { title: path(url) },
         ...(base && { forceBase: true }),
-        ...(refreshes && !isOpen && { refreshPage: true }),
+        ...(refreshes && { refreshPage: true }),
         ...(isDirect && { direct: true }),
       },
     }),

@@ -7,7 +7,6 @@ use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\ProvidesInertiaProperties;
 use Inertia\Response;
@@ -142,11 +141,6 @@ class Modal implements Responsable
         return $this->makeResponse($this->componentName(), $props)->toResponse(request());
     }
 
-    protected function isPartialVisit(): bool
-    {
-        return (bool) request()->header(Header::PARTIAL_COMPONENT);
-    }
-
     /**
      * Render only the modal, which the client shows over the page on the screen.
      */
@@ -181,7 +175,6 @@ class Modal implements Responsable
      */
     protected function modalProps(): array
     {
-        $currentKey = $this->currentKey();
         $dotted = Arr::where($this->props, fn (mixed $value, int|string $key) => str_contains((string) $key, '.'));
 
         $modal = [
@@ -192,9 +185,6 @@ class Modal implements Responsable
             // when it opened from nowhere, such as from a shared link.
             'baseURL' => Inertia::always($this->resolveBaseURL()),
             'props' => array_diff_key($this->props, $dotted),
-            // A new modal gets a new key, so it does not take over the state and page metadata of
-            // the previous one.
-            'key' => $currentKey ?? (string) Str::uuid(),
         ];
 
         // The client then always closes the modal to its base URL.
@@ -202,8 +192,8 @@ class Modal implements Responsable
             $modal['forceBase'] = Inertia::always(true);
         }
 
-        // The client then loads the page behind the modal, once the modal is on the screen.
-        if ($this->refreshPage && $currentKey === null && ! $this->isPartialVisit()) {
+        // The client then loads the page behind a new modal, once that is on the screen.
+        if ($this->refreshPage) {
             $modal['refreshPage'] = true;
         }
 
@@ -231,64 +221,6 @@ class Modal implements Responsable
         }
 
         return $component;
-    }
-
-    /**
-     * Get the key of the modal that is already on the screen, when the response is for that
-     * one. The client tells modals apart by their key.
-     */
-    protected function currentKey(): ?string
-    {
-        return $this->showsCurrentModal() ? request()->header('X-Inertia-Modal-Key') : null;
-    }
-
-    /**
-     * Whether the response is for the modal that is already on the screen. This is the
-     * case when the modal or a part of it is loaded again, and when it shows validation
-     * errors: its form must stay mounted to receive Inertia's `onError` callback.
-     */
-    protected function showsCurrentModal(): bool
-    {
-        if (request()->header('X-Inertia-Modal-Reload')) {
-            return true;
-        }
-
-        if (request()->hasSession() && request()->session()->has('errors')) {
-            return true;
-        }
-
-        if (! $this->isPartialVisit() || ! $this->isRequestedFromModal()) {
-            return false;
-        }
-
-        $only = $this->partialHeaderValues(Header::PARTIAL_ONLY);
-
-        if ($only !== []) {
-            return ! in_array('_modal', $only, true)
-                && Arr::first($only, fn (string $path) => str_starts_with($path, '_modal.')) !== null;
-        }
-
-        $except = $this->partialHeaderValues(Header::PARTIAL_EXCEPT);
-
-        return $except !== [] && ! in_array('_modal', $except, true);
-    }
-
-    /**
-     * Whether the request is for the modal on the screen, rather than for another modal that
-     * a partial visit leads to, such as the previous modal when this one closes. The client
-     * sends the URL of the modal on the screen, which older clients do not.
-     */
-    protected function isRequestedFromModal(): bool
-    {
-        $url = request()->header('X-Inertia-Modal-URL');
-        $path = fn (string $url) => rtrim(rawurldecode((string) parse_url($url, PHP_URL_PATH)), '/');
-
-        return ! $url || $path($url) === $path(request()->url());
-    }
-
-    protected function partialHeaderValues(string $header): array
-    {
-        return array_filter(array_map('trim', explode(',', (string) request()->header($header))));
     }
 
     protected function resolveBaseURL(): string
