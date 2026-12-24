@@ -70,143 +70,41 @@ class BackdropTest extends TestCase
         ])->assertSuccessful();
     }
 
-    public function test_deferred_props_of_the_page_and_the_modal_load_from_the_modal_url()
+    public function test_partial_visits_only_get_the_modal()
     {
         $page = $this->page($this->get('/items/1'));
 
         $this->assertEqualsCanonicalizing(['stats', 'modal.props.history'], $page['deferredProps']['default']);
 
-        $this->partialVisit('/items/1', 'stats,modal.props.history', [
-            'X-Inertia-Modal-Backdrop' => 'http://localhost/items?status=open',
-        ])
+        $this->partialVisit('/items/1', 'stats,modal.props.history')
             ->assertHeader('X-Inertia-Modal')
             ->assertJsonPath('component', 'Items')
             ->assertJsonPath('url', '/items/1')
-            ->assertJsonPath('props.stats', 'stats for open')
-            ->assertJsonPath('props.modal.props.history', 'history')
-            ->assertJsonMissingPath('props.status');
+            ->assertJsonPath('props.modal', ['component' => 'Item', 'props' => ['history' => 'history']])
+            ->assertJsonMissingPath('props.stats');
     }
 
-    public function test_partial_reloads_use_the_page_that_is_on_the_screen()
+    public function test_partial_visits_leave_the_page_alone_with_a_refreshed_backdrop()
     {
-        $this->partialVisit('/items/1', 'status,page', [
-            'X-Inertia-Modal-Redirect' => 'http://localhost/elsewhere',
-            'X-Inertia-Modal-Backdrop' => 'http://localhost/items?status=closed&page=3',
-        ])
-            ->assertJsonPath('props.status', 'closed')
-            ->assertJsonPath('props.page', '3');
-    }
-
-    public function test_partial_reloads_tell_the_client_which_url_the_props_are_from()
-    {
-        $url = 'http://localhost/items?status=closed';
-
-        $this->partialVisit('/items/1', 'status', ['X-Inertia-Modal-Backdrop' => $url])
-            ->assertHeader('X-Inertia-Modal-Backdrop', $url);
-
-        $this->partialVisit('/items/1', 'modal.props.history', ['X-Inertia-Modal-Backdrop' => $url])
-            ->assertHeaderMissing('X-Inertia-Modal-Backdrop');
-    }
-
-    public function test_opening_a_modal_can_load_props_of_the_page_on_the_screen()
-    {
-        $this->partialVisit('/tasks/5/forced', 'modal,status', [
-            'X-Inertia-Modal-Redirect' => 'http://localhost/items?status=closed',
-        ])
-            ->assertJsonPath('props.status', 'closed')
+        $this->partialVisit('/tasks/5/refreshed', 'modal,status')
+            ->assertHeader('X-Inertia-Modal')
             ->assertJsonPath('props.modal.component', 'Task')
-            ->assertJsonPath('props.modal.redirectURL', '/items/1');
-    }
-
-    public function test_reloading_with_exceptions_includes_the_page()
-    {
-        $headers = [
-            'X-Inertia' => true,
-            'X-Inertia-Partial-Component' => 'Items',
-            'X-Inertia-Modal-Backdrop' => 'http://localhost/items?status=closed',
-        ];
-
-        $this->get('/items/1', [...$headers, 'X-Inertia-Partial-Except' => 'modal'])
-            ->assertJsonPath('props.status', 'closed')
-            ->assertJsonMissingPath('props.modal');
-
-        $this->get('/items/1', [...$headers, 'X-Inertia-Partial-Except' => 'note', 'X-Inertia-Modal-Reload' => 'true'])
-            ->assertJsonPath('props.status', 'closed')
-            ->assertJsonPath('props.modal.component', 'Item')
-            ->assertJsonMissingPath('props.note');
-
-        // Opening a modal leaves the page on the screen alone.
-        $this->get('/items/1', [...$headers, 'X-Inertia-Partial-Except' => 'note'])
-            ->assertJsonPath('props.modal.component', 'Item')
+            ->assertJsonPath('props.modal.redirectURL', '/items/1')
             ->assertJsonMissingPath('props.status');
     }
 
-    public function test_partial_reloads_of_excluded_shared_props_still_load_them()
+    public function test_partial_visits_with_exceptions_only_get_the_modal()
     {
-        Inertia::share('auth', ['name' => 'Taylor', 'role' => 'admin']);
-
-        foreach (['auth', 'auth.name'] as $excluded) {
-            config()->set('inertia-modal.exclude_shared_props', [$excluded]);
-
-            $this->partialVisit('/items/1', 'auth')->assertJsonPath('props.auth.name', 'Taylor');
-            $this->partialVisit('/items/1', 'auth.name')->assertJsonPath('props.auth.name', 'Taylor');
+        foreach ([[], ['X-Inertia-Modal-Reload' => 'true']] as $headers) {
+            $this->get('/items/1', [
+                'X-Inertia' => true,
+                'X-Inertia-Partial-Component' => 'Items',
+                'X-Inertia-Partial-Except' => 'note',
+                ...$headers,
+            ])
+                ->assertJsonPath('props.modal.component', 'Item')
+                ->assertJsonMissingPath('props.status');
         }
-
-        $this->partialVisit('/items/1', 'auth.role')
-            ->assertJsonPath('props.auth.role', 'admin')
-            ->assertHeaderMissing('X-Inertia-Modal-Backdrop');
-    }
-
-    public function test_partial_reloads_of_nested_props_are_told_apart_from_shared_ones()
-    {
-        Inertia::share('filters.global', 'shared');
-
-        $this->routes(function () {
-            Route::get('filters', fn () => Inertia::render('Items', ['filters.search' => 'page']));
-            Route::get('filters/1', fn () => Inertia::modal('Item')->baseURL('/filters'));
-        });
-
-        $this->partialVisit('/filters/1', 'filters.search')->assertJsonPath('props.filters', ['search' => 'page']);
-        $this->partialVisit('/filters/1', 'filters')
-            ->assertJsonPath('props.filters', ['global' => 'shared', 'search' => 'page']);
-        $this->partialVisit('/filters/1', 'filters.global')
-            ->assertJsonPath('props.filters', ['global' => 'shared'])
-            ->assertHeaderMissing('X-Inertia-Modal-Backdrop');
-    }
-
-    public function test_partial_reloads_of_props_that_a_shared_closure_has_come_from_the_page()
-    {
-        Inertia::share('filters', fn () => ['global' => 'shared']);
-
-        $this->routes(function () {
-            Route::get('filters', fn () => Inertia::render('Items', ['filters.search' => 'page']));
-            Route::get('filters/1', fn () => Inertia::modal('Item')->baseURL('/filters'));
-        });
-
-        $this->partialVisit('/filters/1', 'filters.search')->assertJsonPath('props.filters', ['search' => 'page']);
-        $this->partialVisit('/filters/1', 'filters')
-            ->assertJsonPath('props.filters', ['global' => 'shared', 'search' => 'page']);
-    }
-
-    public function test_props_of_the_page_and_the_modal_keep_the_component_of_the_modal()
-    {
-        $this->partialVisit('/items/1', 'stats,modal.props.history')
-            ->assertJsonPath('props.modal', ['component' => 'Item', 'props' => ['history' => 'history']]);
-
-        $this->partialVisit('/items/1', 'stats')->assertJsonMissingPath('props.modal');
-    }
-
-    public function test_only_props_of_the_page_are_marked_as_a_modal_response()
-    {
-        $this->routes(function () {
-            Route::get('html', fn () => '<p>Maintenance</p>');
-            Route::get('html/1', fn () => Inertia::modal('Item')->baseURL('/html'));
-        });
-
-        $this->partialVisit('/html/1', 'stats')
-            ->assertContent('<p>Maintenance</p>')
-            ->assertHeaderMissing('X-Inertia-Modal')
-            ->assertHeaderMissing('X-Inertia-Modal-Backdrop');
     }
 
     public function test_a_modal_can_have_another_modal_as_its_base()
@@ -354,6 +252,7 @@ class BackdropTest extends TestCase
             Route::get('admin/users', fn () => Inertia::render('Users', ['users' => ['Taylor']]));
             Route::get('admin/users/1', fn () => Inertia::modal('User')->baseURL('/admin/users'));
             Route::get('notes/9', fn () => Inertia::modal('Note')->baseURL('/admin/users'));
+            Route::get('notes/9/refreshed', fn () => Inertia::modal('Note')->baseURL('/items')->refreshBackdrop());
         });
 
         // A modal of which the application made it the base URL still shows it.
@@ -361,11 +260,9 @@ class BackdropTest extends TestCase
         $this->assertSame(['Taylor'], $this->page($this->get('/notes/9'))['props']['users']);
 
         // The browser cannot ask for it from another modal.
-        $this->get('/items/1', [
+        $this->get('/notes/9/refreshed', [
             'X-Inertia' => true,
-            'X-Inertia-Partial-Component' => 'Users',
-            'X-Inertia-Partial-Data' => 'users',
-            'X-Inertia-Modal-Backdrop' => 'http://localhost/admin/users',
+            'X-Inertia-Modal-Redirect' => 'http://localhost/admin/users',
         ])->assertForbidden()->assertDontSee('Taylor');
     }
 
@@ -377,7 +274,8 @@ class BackdropTest extends TestCase
         $this->page($this->get('/items/1'));
         $this->assertSame(1, CountRequests::$count);
 
-        $this->partialVisit('/items/1', 'status', ['X-Inertia-Modal-Backdrop' => 'http://localhost/items?status=closed'])
+        $this->routes(fn () => Route::get('items/2', fn () => Inertia::modal('Item')->baseURL('/items')->refreshBackdrop()));
+        $this->get('/items/2', ['X-Inertia' => true, 'X-Inertia-Modal-Redirect' => 'http://localhost/items?status=closed'])
             ->assertJsonPath('props.status', 'closed');
         $this->assertSame(3, CountRequests::$count);
     }
@@ -386,7 +284,7 @@ class BackdropTest extends TestCase
     {
         $this->routes(function () {
             Route::get('open', fn () => Inertia::render('Open', ['open' => true]));
-            Route::get('open/1', fn () => Inertia::modal('Item')->baseURL('/open'));
+            Route::get('open/1', fn () => Inertia::modal('Item')->baseURL('/open')->refreshBackdrop());
         }, [EncryptCookies::class, StartSession::class, Middleware::class]);
 
         $cookie = MaintenanceModeBypassCookie::create('secret')->getValue();
@@ -396,9 +294,7 @@ class BackdropTest extends TestCase
             $this->call('GET', '/open/1', [], ['laravel_maintenance' => $cookie], [], [
                 'HTTP_COOKIE' => 'laravel_maintenance='.rawurlencode($cookie),
                 'HTTP_X_INERTIA' => 'true',
-                'HTTP_X_INERTIA_PARTIAL_COMPONENT' => 'Open',
-                'HTTP_X_INERTIA_PARTIAL_DATA' => 'open',
-                'HTTP_X_INERTIA_MODAL_BACKDROP' => 'http://localhost/open?page=2',
+                'HTTP_X_INERTIA_MODAL_REDIRECT' => 'http://localhost/open?page=2',
             ])->assertOk()->assertJsonPath('props.open', true);
         } finally {
             $this->app->maintenanceMode()->deactivate();

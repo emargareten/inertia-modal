@@ -1,8 +1,6 @@
-import { backdropURL } from './backdrop.js'
-
 export const CLOSE_HEADER = 'X-Inertia-Modal-Close'
 
-// Tells the server where to load the props of the page behind the modal from.
+// Tells where to load props of the page behind the modal from. It does not leave the browser.
 export const BACKDROP_HEADER = 'X-Inertia-Modal-Backdrop'
 
 // What `<InfiniteScroll>` sends when it loads another page of a list.
@@ -30,50 +28,6 @@ const stackModal = (currentURL, redirects) => {
   return currentURL === base
     ? [...beneath, base]
     : [currentURL, ...beneath.slice(0, MAX_REDIRECTS - 2), base]
-}
-
-/**
- * The parameters with the page that `<InfiniteScroll>` asks for. The URL of the modal may
- * already have the same parameter with the same value, for a list in the modal itself.
- */
-const scrollParameters = (visit, page) => visit.headers[MERGE_INTENT_HEADER]
-  ? visit.only.map((name) => page.scrollProps?.[name]?.pageName)
-  : []
-
-const isSame = (values, otherValues) => JSON.stringify(values) === JSON.stringify(otherValues)
-
-/**
- * The URL to load the props of the page behind the modal from. Inertia requests these
- * from the URL of the modal, so apply the changes that the visit makes to its parameters
- * to the URL of the page, such as a new filter or the next page of `<InfiniteScroll>`.
- */
-const urlOfBackdrop = (visit, page, currentURL) => {
-  const url = new URL(backdropURL(page), currentURL)
-  const current = new URL(currentURL)
-
-  if (visit.url.pathname !== current.pathname) {
-    return url.href
-  }
-
-  const pages = scrollParameters(visit, page)
-
-  for (const name of new Set([...current.searchParams.keys(), ...visit.url.searchParams.keys()])) {
-    const values = visit.url.searchParams.getAll(name)
-    const currentValues = current.searchParams.getAll(name)
-    const isUnchanged = isSame(values, currentValues) && !pages.includes(name)
-    const isRemoved = values.length === 0
-
-    // A parameter that is removed can also be one of the modal itself, which the page does
-    // not have or has with another value.
-    if (isUnchanged || (isRemoved && !isSame(url.searchParams.getAll(name), currentValues))) {
-      continue
-    }
-
-    url.searchParams.delete(name)
-    values.forEach((value) => url.searchParams.append(name, value))
-  }
-
-  return url.href
 }
 
 /**
@@ -128,11 +82,6 @@ export const modalHeaders = (visit, page, currentURL) => {
 
   if (reloadsModal(visit, currentURL)) {
     headers['X-Inertia-Modal-Reload'] = 'true'
-  }
-
-  // These are what makes a visit partial for Inertia.
-  if (visit.only.length > 0 || visit.except.length > 0 || visit.reset.length > 0) {
-    headers[BACKDROP_HEADER] ??= urlOfBackdrop(visit, page, currentURL)
   }
 
   return headers

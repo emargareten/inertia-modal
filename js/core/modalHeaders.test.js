@@ -132,30 +132,3 @@ test('only reloads of the modal ask to keep its state', () => {
   assert.equal(keepsState(reloadOf(item, { method: 'post' })), false)
   assert.equal(keepsState(visitTo(item, { preserveState: true })), false)
 })
-
-test('partial visits send the URL of the page behind the modal, with the data of a reload', () => {
-  const modal = { key: 'a', redirectURL: '/other', backdropURL: '/items?status=open&ids[]=1' }
-  const backdrop = (visit) => modalHeaders(visit, pageWith(modal), `${item}?tab=a`)['X-Inertia-Modal-Backdrop']
-  const only = ['items']
-
-  assert.equal(backdrop(reloadOf(`${item}?tab=a`, { only })), 'https://app.test/items?status=open&ids[]=1')
-  assert.equal(
-    backdrop(reloadOf(`${item}?tab=a&page=2&ids[]=3&ids[]=4`, { only })),
-    'https://app.test/items?status=open&page=2&ids%5B%5D=3&ids%5B%5D=4',
-  )
-  assert.equal(backdrop(visitTo(`${task}?tab=b`, { only })), 'https://app.test/items?status=open&ids[]=1')
-  assert.ok(backdrop(reloadOf(item, { except: ['modal'] })))
-  assert.ok(backdrop(reloadOf(item, { reset: ['items'] })))
-  assert.equal(backdrop(reloadOf(item)), undefined)
-})
-
-test('partial visits that remove a parameter remove it from the page behind the modal', () => {
-  const modal = { key: 'a', redirectURL: '/other', backdropURL: '/items?status=closed&sort=name' }
-  const backdrop = (url, currentURL) =>
-    modalHeaders(visitTo(url, { only: ['items'] }), pageWith(modal), currentURL)['X-Inertia-Modal-Backdrop']
-
-  assert.equal(backdrop(item, `${item}?status=closed`), 'https://app.test/items?sort=name')
-  // These are parameters of the modal itself.
-  assert.equal(backdrop(item, `${item}?tab=a`), 'https://app.test/items?status=closed&sort=name')
-  assert.equal(backdrop(item, `${item}?sort=date`), 'https://app.test/items?status=closed&sort=name')
-})

@@ -347,7 +347,16 @@ router.reload({ only: ['users'], data: { search: 'Ann' } })
 router.reload({ except: ['modal'] })
 ```
 
-To clear a filter of that page, send an empty value, such as `data: { search: '' }`. With `undefined`, a filter from before the modal opened stays, since the URL of the modal doesn't have it.
+These props load from the URL of that page, through its own route and middleware. The address bar keeps the URL of the modal, also with a filter, unless that URL has the same parameter. The modal then closes to the filtered page. To clear a filter, send an empty value, such as `data: { search: '' }`. With `undefined` the filter stays, since the URL of the modal doesn't have it.
+
+`router.reload()` without names only reloads the modal. When a visit names props of both, the modal and the page load in separate requests:
+
+```javascript
+router.reload({ only: [modalData('stats'), 'users'] }) // side by side
+form.put(url, { only: [modalData('user'), 'users'] }) // the users load after the form succeeds
+```
+
+The callbacks of the visit belong to the request of the modal, so `onSuccess` may run before the props of the page are there.
 
 #### Refreshing the page
 
@@ -374,8 +383,6 @@ Both methods accept a boolean.
 #### Opening a modal directly
 
 When a modal URL is opened directly, the base URL goes through Laravel's router like a normal request, including the middleware of its route and route model binding. Of the global middleware, which already ran for the modal, only the middleware that cleans up the input runs again. The page gets the query string of its base URL, not the one of the modal, while the props of the modal still use the request of the modal.
-
-Props of the page behind a modal that are loaded while the modal is open come from the page that the browser has on the screen. That page goes through all global middleware as well.
 
 The base URL can be another modal. The modal then opens over the page behind that other modal, and closes to the other modal first.
 

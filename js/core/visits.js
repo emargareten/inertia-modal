@@ -1,9 +1,11 @@
-import { applyBackdrop, backdropURL, forgetNewModals, leaveOutModal, leftOutBy, takeNewModal } from './backdrop.js'
+import { applyBackdrop, backdropURL, forgetNewModals, leaveOutModal, leftOutBy, moveBackdrop, takeNewModal } from './backdrop.js'
 import { createInfiniteScroll } from './infiniteScroll.js'
 import { modalHeaders } from './modalHeaders.js'
 import { trackEntry } from './modalHistory.js'
+import { createPageProps, followBackdrop, rememberLoaded } from './pageProps.js'
+import { sendToPages, takePartOfPage } from './pageRequests.js'
 import { flushModals, rememberPrefetched } from './prefetchedModals.js'
-import { preserveByDefault } from './preserveOptions.js'
+import { preserveByDefault, whenAnswered } from './preserveOptions.js'
 import { loadModal } from './resolver.js'
 import { isSameURL } from './url.js'
 
@@ -33,13 +35,21 @@ const defineLazily = (object, name, getValue) => {
  */
 export const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
   const infiniteScroll = createInfiniteScroll({ router, page: currentPage })
+  const pageProps = createPageProps({ router, page: currentPage })
   const track = () => trackEntry(Boolean(currentPage()?.props.modal?.component))
 
   router.on('before', ({ detail: { visit } }) => {
-    visit.headers = modalHeaders(visit, currentPage(), window.location.href)
+    const onAnswer = pageProps.request(visit)
 
+    visit.headers = modalHeaders(visit, currentPage(), window.location.href)
     preserveByDefault(visit, currentPage)
+
+    if (onAnswer) {
+      whenAnswered(visit, onAnswer)
+    }
   })
+
+  sendToPages({ http, page: currentPage })
 
   http.onResponse((response) => {
     const page = currentPage()
@@ -53,8 +63,10 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
       defineLazily(response, 'data', () => {
         const latest = currentPage()
         const backdrop = page && page.component !== latest.component ? page : latest
+        const answer = parse(data)
+        const { props } = answer
 
-        return applyBackdrop(backdrop, parse(data), response.headers['x-inertia-modal-backdrop'])
+        return rememberLoaded(applyBackdrop(backdrop, answer), props)
       })
       response.headers['x-inertia'] = 'true'
     } else if ('x-inertia' in response.headers && page?.props.modal) {
@@ -73,24 +85,27 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
       nextPage.props.modal = newModal
     }
 
-    // A visit may load a part of another page, such as the page behind the modal, while it
-    // stays at the URL of the modal. The modal is then still open.
     const leftOutAt = leftOutBy(nextPage.props.modal)
+    const part = takePartOfPage(nextPage)
 
     if (leftOutAt !== undefined) {
+      // A visit may load a part of another page while it stays at the URL of the modal. The
+      // modal is then still open.
       const staysOpen = nextPage.url === page.url && !isSameURL(leftOutAt, page.url)
         && nextPage.component === page.component
 
       nextPage.props.modal = staysOpen ? page.props.modal : null
     }
 
-    infiniteScroll.update(page, nextPage, Boolean(page.props.modal && !nextPage.props.modal))
+    if (part && page.props.modal) {
+      const isMoved = pageProps.movesPage(part)
 
-    // Like on any page, later reloads only keep the data of a visit when it became a part
-    // of the current URL. `<InfiniteScroll>` leaves the URL alone, for example.
-    if (nextPage.props.modal?.backdropURL && nextPage.url === page.url) {
-      nextPage.props.modal.backdropURL = backdropURL(page)
+      nextPage.url = isMoved ? followBackdrop(page.url, backdropURL(page), part.loadedFrom) : page.url
+      nextPage.props.modal = isMoved ? moveBackdrop(page, part.loadedFrom) : page.props.modal
     }
+
+    pageProps.update(nextPage)
+    infiniteScroll.update(page, nextPage, Boolean(page.props.modal && !nextPage.props.modal))
 
     // Inertia loads the component of the page now, before it shows the page. Loading the one
     // of the modal at the same time shows them together.

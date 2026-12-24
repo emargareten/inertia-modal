@@ -25,7 +25,7 @@ const relative = (url) => url.replace(origin, '')
  * Answers like a page with `Inertia::scroll(fn () => Item::paginate(2))`.
  */
 const listPage = ({ url, headers }) => {
-  const { pathname, search, searchParams } = new URL(headers['x-inertia-modal-backdrop'] ?? url)
+  const { pathname, search, searchParams } = new URL(url)
   const page = Number(searchParams.get('page') ?? 1)
   const status = searchParams.get('status')
   const matching = items.filter((item) => !status || item.status === status)
@@ -73,20 +73,11 @@ const modalPage = ({ url, headers }) => ({
 })
 
 const respond = (request) => {
-  const backdropURL = request.headers['x-inertia-modal-backdrop']
-
   if (request.url === home) {
     return { component: 'Home', props: { errors: {} }, url: '/', version: null }
   }
 
-  if (new URL(request.url).pathname === '/items') {
-    return listPage(request)
-  }
-
-  // While a modal is open, the props of the page behind it load through the modal.
-  return backdropURL
-    ? { ...listPage(request), header: 'x-inertia-modal', backdropURL, url: relative(request.url) }
-    : modalPage(request)
+  return new URL(request.url).pathname === '/items' ? listPage(request) : modalPage(request)
 }
 
 items = [{ id: 1 }]

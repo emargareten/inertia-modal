@@ -4,6 +4,13 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v4.4.0...HEAD)
 
+### Changed
+
+- Props of the page behind an open modal load from the URL of that page, through its own route and middleware, instead of through the modal.
+- A filter of the page behind a modal no longer ends up in the URL of the modal, or in the history, unless that URL already has the same parameter. To clear one, send an empty value instead of `undefined`.
+- A visit that names props of both the modal and the page behind it loads them in separate requests. For a form, the props of the page arrive after its `onSuccess` callback runs.
+- A reload with `except` loads the modal, the page behind it or both, depending on whose props it names.
+
 ## [v4.4.0](https://github.com/emargareten/inertia-modal/compare/v4.3.1...v4.4.0) - 2026-12-23
 
 ### Changed
