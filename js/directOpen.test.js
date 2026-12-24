@@ -53,7 +53,7 @@ const directPage = (url, { baseURL = list, props = {}, shared = {}, flash, ...re
   _modal: {
     component: 'Items/Show',
     key: `modal-${++keys}`,
-    redirectURL: baseURL,
+    baseURL,
     props: { title: path(url), ...props },
     direct: true,
     ...(flash && { flash }),
@@ -67,7 +67,7 @@ const modalResponse = ({ url, headers }, rest = {}) => ({
     _modal: {
       component: 'Items/Show',
       key: headers['x-inertia-modal-reload'] ? headers['x-inertia-modal-key'] : `modal-${++keys}`,
-      redirectURL: headers['x-inertia-modal-redirect'],
+      baseURL: list,
       props: { title: path(url) },
     },
   }),
@@ -77,7 +77,7 @@ const modalResponse = ({ url, headers }, rest = {}) => ({
 /** The response with only some props of the modal, such as its deferred ones. */
 const partialResponse = ({ url, headers }, props) => ({
   header: 'x-inertia-modal',
-  ...page(headers['x-inertia-partial-component'], url, { _modal: { component: 'Items/Show', props } }),
+  ...page(headers['x-inertia-partial-component'], url, { _modal: { component: 'Items/Show', baseURL: list, props } }),
 })
 
 let responses

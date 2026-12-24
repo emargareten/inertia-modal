@@ -53,7 +53,8 @@ server.respond = ({ url, headers }) => ({
       key: `modal-${server.requests.length}`,
       refreshBackdrop: true,
       props: { title: url.replace(origin, '') },
-      ...(url.endsWith('/forced') ? { redirectURL: list, forceBase: true } : { redirectURL: headers['x-inertia-modal-redirect'] }),
+      baseURL: list,
+      ...(url.endsWith('/forced') && { forceBase: true }),
     },
   }),
 }

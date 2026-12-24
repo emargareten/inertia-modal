@@ -224,7 +224,7 @@ class UserController extends Controller
 }
 ```
 
-You can also set this page with `baseAction([UserController::class, 'index'])` or `baseURL('/users')`.
+You can also set this page with `baseAction([UserController::class, 'index'])` or `baseURL('/users')`. Every modal needs one.
 
 Link to the modal like to any other page:
 
@@ -424,7 +424,7 @@ When a modal links to another modal, the new one replaces it, and closing the ne
 router.visit('/tasks/5', { headers: { 'X-Inertia-Modal-Return': 'true' } })
 ```
 
-Up to 20 modals can be stacked this way. Each of them closes to the one it was opened from, and the first one to its page. When a link or form leads to a modal further down the stack, the modals above it are left out.
+Each modal then closes to the one it was opened from, and the first one to its page. When a link or form leads to a modal further down the stack, the modals above it are left out.
 
 The header has no effect when no modal is open, or when the new modal uses `forceBase()`.
 
@@ -490,7 +490,7 @@ $this->get(route('users.show', $user))
     ->assertModal('Users/Show');
 ```
 
-To check the base URL as well, pass the URL given to `baseRoute()`, `baseAction()` or `baseURL()` as the second argument, or just its path. The request has to open the modal URL directly, as below: the response to a modal opened from a page, with the `X-Inertia` header, doesn't include the base URL.
+To check the base URL as well, pass the URL given to `baseRoute()`, `baseAction()` or `baseURL()` as the second argument, or just its path:
 
 ```php
 $this->get(route('users.show', $user))

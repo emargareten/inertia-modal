@@ -1,5 +1,5 @@
 import { backdropURL } from './backdrop.js'
-import { REDIRECT_HEADER, STACK_HEADER } from './modalHeaders.js'
+import { closeURLs, nextCloseURLs } from './closeURLs.js'
 import { readStored, store } from './storage.js'
 import { isSamePath, isSameURL, onThisOrigin } from './url.js'
 
@@ -36,7 +36,7 @@ export const rememberModal = (page) => {
 
   store(STORAGE_KEY, {
     url: window.location.href,
-    redirects: [modal.redirectURL, ...modal.redirectStack ?? []],
+    closeURLs: closeURLs(modal),
     ...behind(page),
   })
 }
@@ -45,8 +45,8 @@ export const forgetModal = () => store(STORAGE_KEY, undefined)
 
 /**
  * Remember the same for a modal that is about to open with a full page load, since the assets of
- * the app changed. The request has the URLs that it would have closed to. The modal on the screen
- * is still remembered as well, since the browser stays there when the URL is a download.
+ * the app changed. The headers are the ones of the visit to it. The modal on the screen is still
+ * remembered as well, since the browser stays there when the URL is a download.
  */
 export const rememberNextModal = (page, location, headers) => {
   // Such as to log in at another site.
@@ -55,14 +55,12 @@ export const rememberNextModal = (page, location, headers) => {
   }
 
   const url = onThisOrigin(location)
-  const redirects = [headers[REDIRECT_HEADER], ...JSON.parse(headers[STACK_HEADER] ?? '[]')]
-  // A modal can lead to one of the modals beneath it, which only closes to the ones beneath that.
-  const beneath = redirects.slice(redirects.findIndex((redirect) => isSameURL(redirect, url)) + 1)
+  const urls = nextCloseURLs(page, url, headers)
 
-  if (beneath.length > 0) {
+  if (urls.length > 0) {
     store(NEXT_STORAGE_KEY, {
       url,
-      redirects: beneath,
+      closeURLs: urls,
       ...behind(page),
       // Otherwise the modal on the screen loads again.
       isOther: !page.props._modal || !isSameURL(url, page.url),
@@ -90,17 +88,16 @@ export const restoreModal = (page) => {
     return
   }
 
-  const { redirects: [redirectURL, ...redirectStack], backdropURL, openedOver, isOther } = remembered
+  const { closeURLs: urls, backdropURL, openedOver, isOther } = remembered
 
   // This modal always shows its base page, while it did not open yet, or that page failed.
-  if (modal.forceBase && modal.refreshBackdrop && (isOther || !isSamePath(backdropURL, modal.redirectURL))) {
+  if (modal.forceBase && modal.refreshBackdrop && (isOther || !isSamePath(backdropURL, modal.baseURL))) {
     return
   }
 
   page.props._modal = {
     ...modal,
-    // The server decides on the URL that a modal with `forceBase()` closes to.
-    ...(!modal.forceBase && { redirectURL, ...(redirectStack.length > 0 && { redirectStack }) }),
+    ...(!modal.forceBase && { closeURLs: urls }),
     backdropURL,
     openedOver,
   }

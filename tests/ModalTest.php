@@ -33,7 +33,6 @@ class ModalTest extends TestCase
     {
         return $this->get(route($route, [$this->post]), [
             'X-Inertia' => true,
-            'referer' => route('home'),
             ...$headers,
         ])->assertSuccessful();
     }
@@ -48,7 +47,7 @@ class ModalTest extends TestCase
     public function test_modal_can_be_rendered_from_inertia_visit()
     {
         $this->visitModal('posts.show')
-            ->assertJsonPath('props._modal.redirectURL', route('home'))
+            ->assertJsonPath('props._modal.baseURL', route('posts.index'))
             ->assertJsonPath('props._modal.component', 'Posts/Show')
             ->assertJsonPath('props._modal.props.post.content', $this->post->content);
     }
@@ -59,7 +58,7 @@ class ModalTest extends TestCase
             ->assertSuccessful()
             ->assertInertia(function (AssertableInertia $page) {
                 $page->component('Posts/Show')
-                    ->where('_modal.redirectURL', route('posts.index'))
+                    ->where('_modal.baseURL', route('posts.index'))
                     ->where('_modal.component', 'Posts/Show')
                     ->where('_modal.props.post.content', $this->post->content);
             });
@@ -75,7 +74,7 @@ class ModalTest extends TestCase
             ->assertInertia(function (AssertableInertia $page) {
                 $page->component('Posts/Show')
                     ->where('_modal.component', 'Posts/Show')
-                    ->where('_modal.redirectURL', '/failing')
+                    ->where('_modal.baseURL', '/failing')
                     ->where('_modal.direct', true);
             });
 
@@ -118,11 +117,10 @@ class ModalTest extends TestCase
     {
         $this->visitModal('posts.show', [
             'X-Inertia-Modal-Direct' => 'true',
-            'referer' => route('posts.features', [$this->post]),
         ])
             ->assertJsonPath('component', 'Posts/Show')
             ->assertJsonPath('props._modal.direct', true)
-            ->assertJsonPath('props._modal.redirectURL', route('posts.index'))
+            ->assertJsonPath('props._modal.baseURL', route('posts.index'))
             ->assertHeaderMissing('X-Inertia-Modal');
     }
 
@@ -133,7 +131,7 @@ class ModalTest extends TestCase
             ->assertInertia(function (AssertableInertia $page) {
                 $page->component('Posts/Show')
                     ->url(route('posts.show', [$this->post], false).'?tab=comments')
-                    ->where('_modal.redirectURL', route('posts.index'))
+                    ->where('_modal.baseURL', route('posts.index'))
                     ->where('_modal.component', 'Posts/Show')
                     ->where('_modal.props.post.content', $this->post->content);
             });
@@ -169,7 +167,7 @@ class ModalTest extends TestCase
             ->assertSuccessful()
             ->assertInertia(function (AssertableInertia $page) {
                 $page->component('Pages/Posts/Show')
-                    ->where('_modal.redirectURL', route('posts.index'))
+                    ->where('_modal.baseURL', route('posts.index'))
                     ->where('_modal.component', 'Pages/Posts/Show')
                     ->where('_modal.props.post.content', $this->post->content);
             });
@@ -181,7 +179,7 @@ class ModalTest extends TestCase
             ->assertSuccessful()
             ->assertInertia(function (AssertableInertia $page) {
                 $page->component('Posts/Show')
-                    ->where('_modal.redirectURL', action([PostController::class, 'index']))
+                    ->where('_modal.baseURL', action([PostController::class, 'index']))
                     ->where('_modal.component', 'Posts/Show')
                     ->where('_modal.props.post.content', $this->post->content);
             });
@@ -253,6 +251,7 @@ class ModalTest extends TestCase
             'X-Inertia-Partial-Data' => '_modal.props.stats',
         ])
             ->assertJsonPath('component', 'Posts/Index')
+            ->assertJsonPath('props._modal.baseURL', route('posts.index'))
             ->assertJsonPath('props._modal.props.stats.views', 10)
             ->assertJsonMissingPath('props._modal.props.post')
             ->assertJsonMissingPath('props._modal.props.comments');
@@ -281,7 +280,7 @@ class ModalTest extends TestCase
             ->assertJsonMissingPath('props._modal.props.comments');
     }
 
-    public function test_modal_requires_a_backdrop_url()
+    public function test_modal_requires_a_base_url()
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('baseURL(), baseRoute(), or baseAction()');
@@ -305,11 +304,15 @@ class ModalTest extends TestCase
             ->assertJsonPath('props._modal.props.provided', 'Posts/Show');
     }
 
-    public function test_force_base_ignores_redirect_header_and_uses_base_url()
+    public function test_the_client_is_told_to_always_close_to_the_base_url()
     {
-        $this->visitModal('posts.force-base')
-            ->assertJsonPath('props._modal.redirectURL', route('posts.index'))
-            ->assertJsonPath('props._modal.forceBase', true);
+        $partial = ['X-Inertia-Partial-Component' => 'Posts/Index', 'X-Inertia-Partial-Data' => '_modal.props.post'];
+
+        foreach ([[], $partial] as $headers) {
+            $this->visitModal('posts.force-base', $headers)
+                ->assertJsonPath('props._modal.baseURL', route('posts.index'))
+                ->assertJsonPath('props._modal.forceBase', true);
+        }
 
         $this->visitModal('posts.show')->assertJsonMissingPath('props._modal.forceBase');
     }
@@ -466,69 +469,11 @@ class ModalTest extends TestCase
             ->assertJsonPath('url', '/resolved-url');
     }
 
-    public function test_modal_opened_from_another_modal_closes_to_the_page_beneath_by_default()
-    {
-        $list = route('posts.index', ['status' => 'open']);
-
-        $this->visitModal('posts.features', [
-            'X-Inertia-Modal-Redirect' => $list,
-            'referer' => route('posts.show', [$this->post]),
-        ])
-            ->assertJsonPath('props._modal.redirectURL', $list)
-            ->assertJsonMissingPath('props._modal.redirectStack');
-    }
-
-    public function test_stacked_modal_closes_to_the_previous_modal_and_then_to_its_page()
-    {
-        $list = route('posts.index', ['status' => 'open', 'page' => 2]);
-        $first = route('posts.show', [$this->post]);
-
-        $this->visitModal('posts.features', [
-            'X-Inertia-Modal-Redirect' => $first,
-            'X-Inertia-Modal-Redirect-Stack' => json_encode([$list]),
-        ])
-            ->assertJsonPath('props._modal.redirectURL', $first)
-            ->assertJsonPath('props._modal.redirectStack', [$list]);
-
-        $this->visitModal('posts.show', [
-            'X-Inertia-Modal-Close' => 'true',
-            'X-Inertia-Modal-Redirect' => $list,
-        ])
-            ->assertJsonPath('props._modal.component', 'Posts/Show')
-            ->assertJsonPath('props._modal.redirectURL', $list)
-            ->assertJsonMissingPath('props._modal.redirectStack');
-
-        $this->get($list, ['X-Inertia' => true])
-            ->assertSuccessful()
-            ->assertJsonPath('component', 'Posts/Index')
-            ->assertJsonMissingPath('props._modal');
-    }
-
-    public function test_force_base_ignores_the_redirect_stack()
-    {
-        $this->visitModal('posts.force-base', [
-            'X-Inertia-Modal-Redirect' => route('posts.show', [$this->post]),
-            'X-Inertia-Modal-Redirect-Stack' => json_encode([route('home')]),
-        ])
-            ->assertJsonPath('props._modal.redirectURL', route('posts.index'))
-            ->assertJsonMissingPath('props._modal.redirectStack');
-    }
-
-    public function test_a_modal_that_another_modal_always_closes_to_closes_to_its_own_base()
-    {
-        $this->visitModal('posts.show', [
-            'X-Inertia-Modal-Close' => 'true',
-            'X-Inertia-Modal-Redirect' => route('posts.show', [$this->post]),
-            'referer' => route('posts.force-base', [$this->post]),
-        ])->assertJsonPath('props._modal.redirectURL', route('posts.index'));
-    }
-
     public function test_the_client_is_asked_to_refresh_the_page_behind_a_new_modal()
     {
         $this->visitModal('posts.show.refresh')
             ->assertHeader('X-Inertia-Modal')
             ->assertJsonPath('component', 'Posts/Show')
-            ->assertJsonPath('props._modal.redirectURL', route('home'))
             ->assertJsonPath('props._modal.refreshBackdrop', true);
 
         $this->visitModal('posts.show')->assertJsonMissingPath('props._modal.refreshBackdrop');

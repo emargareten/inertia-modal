@@ -28,16 +28,13 @@ class ModalAssertions
         }
 
         if ($baseURL !== null) {
-            // A modal opened from a page closes to that page, and its response doesn't
-            // include the base URL. On a direct visit, the modal closes to its base URL.
-            if (! self::isDirectVisit($response)) {
-                PHPUnit::fail('The base URL of a modal can only be checked when its URL is opened directly, without the X-Inertia header.');
-            }
-
             $urls = self::urlGenerator($response);
-            $actual = isset($modal['redirectURL']) ? self::normalizeURL($urls, $modal['redirectURL']) : null;
 
-            PHPUnit::assertSame(self::normalizeURL($urls, $baseURL), $actual, 'Unexpected modal base URL.');
+            PHPUnit::assertSame(
+                self::normalizeURL($urls, $baseURL),
+                self::normalizeURL($urls, $modal['baseURL']),
+                'Unexpected modal base URL.'
+            );
         }
     }
 

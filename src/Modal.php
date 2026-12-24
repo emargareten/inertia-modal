@@ -181,7 +181,6 @@ class Modal implements Responsable
      */
     protected function modalProps(): array
     {
-        $redirects = $this->redirects();
         $currentKey = $this->currentKey();
         $dotted = Arr::where($this->props, fn (mixed $value, int|string $key) => str_contains((string) $key, '.'));
 
@@ -189,20 +188,18 @@ class Modal implements Responsable
             // A partial response only has the requested props, while the client always needs to
             // know which modal they belong to.
             'component' => Inertia::always($this->componentName()),
-            'redirectURL' => $redirects[0],
+            // The client knows where the modal opened from, and closes it to there. This is for
+            // when it opened from nowhere, such as from a shared link.
+            'baseURL' => Inertia::always($this->resolveBaseURL()),
             'props' => array_diff_key($this->props, $dotted),
             // A new modal gets a new key, so it does not take over the state and page metadata of
             // the previous one.
             'key' => $currentKey ?? (string) Str::uuid(),
         ];
 
-        if (count($redirects) > 1) {
-            $modal['redirectStack'] = array_slice($redirects, 1);
-        }
-
         // The client then always closes the modal to its base URL.
         if ($this->forceBase) {
-            $modal['forceBase'] = true;
+            $modal['forceBase'] = Inertia::always(true);
         }
 
         // The client then loads the page behind the modal, once the modal is on the screen.
@@ -294,32 +291,10 @@ class Modal implements Responsable
         return array_filter(array_map('trim', explode(',', (string) request()->header($header))));
     }
 
-    /**
-     * Get the URLs to go to when the modal and the modals beneath it close, nearest
-     * first. The last one is the backdrop page.
-     *
-     * @return non-empty-list<string>
-     */
-    protected function redirects(): array
-    {
-        if ($this->forceBase || $this->isOpenedDirectly()) {
-            return [$this->resolveBaseURL()];
-        }
-
-        if ($urls = (new RedirectStack(request()))->urls()) {
-            return $urls;
-        }
-
-        $isSentByClient = (bool) request()->header('X-Inertia-Modal-Redirect');
-        $referer = $isSentByClient ? null : request()->headers->get('referer');
-
-        return [$referer ?: $this->resolveBaseURL()];
-    }
-
     protected function resolveBaseURL(): string
     {
         if (! isset($this->baseURL)) {
-            throw new LogicException('Inertia modal responses must define a backdrop URL with baseURL(), baseRoute(), or baseAction().');
+            throw new LogicException('Inertia modal responses must define a base URL with baseURL(), baseRoute(), or baseAction().');
         }
 
         return $this->baseURL;

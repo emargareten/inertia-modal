@@ -1,4 +1,4 @@
-import { closeURL } from './backdrop.js'
+import { closeURL, closeURLs } from './closeURLs.js'
 import { CLOSE_HEADER } from './modalHeaders.js'
 import { dropModal } from './modalHistory.js'
 
@@ -73,13 +73,13 @@ export const createModalController = ({ router, modal, render, show, afterRender
    */
   const redirect = (options = {}) => {
     const current = modal()
-    const { key, redirectURL } = current ?? {}
-    const url = current && closeURL(current)
 
-    if (!url) {
+    if (!current) {
       return render(null)
     }
 
+    const { key } = current
+    const url = closeURL(current)
     let before
     const stopListening = router.on('before', (event) => {
       before = event
@@ -93,7 +93,7 @@ export const createModalController = ({ router, modal, render, show, afterRender
 
         return options.onFinish?.(visit)
       },
-    }, redirectURL))
+    }, closeURLs(current)[0]))
 
     stopListening()
 

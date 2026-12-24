@@ -12,6 +12,46 @@ const path = (name) => `_modal.props.${name}`;
  */
 const modalData = (names) => Array.isArray(names) ? names.map(path) : path(names);
 
+const CLOSE_HEADER = 'X-Inertia-Modal-Close';
+
+// Tells where to load props of the page behind the modal from. It does not leave the browser.
+const BACKDROP_HEADER = 'X-Inertia-Modal-Backdrop';
+
+// Has a modal answer as if its URL was opened directly, with its own base URL.
+const DIRECT_HEADER = 'X-Inertia-Modal-Direct';
+
+// What `<InfiniteScroll>` sends when it loads another page of a list.
+const MERGE_INTENT_HEADER = 'X-Inertia-Infinite-Scroll-Merge-Intent';
+
+// Has the modal on the screen open again when the next one closes, in any case that the app
+// writes it in.
+const RETURN_HEADER = 'x-inertia-modal-return';
+
+/**
+ * Whether the visit loads the modal again, like `router.reload()` and polling do. As
+ * with any page, the modal then keeps its state, such as the input of a form.
+ */
+const reloadsModal = (visit, currentURL) => visit.async
+  && visit.method === 'get'
+  && visit.preserveState === true
+  && visit.url.pathname === new URL(currentURL).pathname;
+
+/**
+ * Build the headers that tell the server about the modal a visit is made from, for it to know
+ * whether it answers with the same one. Returns a new object, since the visit shares its headers
+ * with the options of the caller.
+ */
+const modalHeaders = (visit, page, currentURL) => {
+  // There is no page yet when the app prefetches a page before it mounts.
+  const modal = page?.props?._modal;
+
+  return {
+    ...visit.headers,
+    ...(modal && { 'X-Inertia-Modal-Key': modal.key, 'X-Inertia-Modal-URL': currentURL.split('#')[0] }),
+    ...(modal && reloadsModal(visit, currentURL) && { 'X-Inertia-Modal-Reload': 'true' }),
+  }
+};
+
 const comparable = (url) => {
   const { origin, pathname, searchParams } = new URL(url, window.location.href);
 
@@ -67,6 +107,126 @@ const hasSameValues = (url, otherURL, name) => {
 const copyValues = (url, otherURL, name) => {
   url.searchParams.delete(name);
   otherURL.searchParams.getAll(name).forEach((value) => url.searchParams.append(name, value));
+};
+
+/**
+ * Where the modal and the modals beneath it close to, nearest first. The last one is the page
+ * beneath every modal. A modal that was opened directly, or always closes to its base URL, only
+ * has that one.
+ */
+const closeURLs = ({ baseURL, closeURLs: urls }) => urls?.length > 0 ? urls : [baseURL];
+
+/**
+ * The URL that the modal closes to. A modal that closes to the page it opened over closes
+ * to that page as it is now, which may have been loaded with other data while the modal
+ * was open, such as a filter. Other close URLs, such as a previous modal or the base URL of
+ * `forceBase()`, stay as they are.
+ */
+const closeURL = (modal) => {
+  const [url] = closeURLs(modal);
+  const { backdropURL, openedOver, forceBase } = modal;
+
+  return backdropURL && openedOver && !forceBase && isSameURL(url, openedOver)
+    ? new URL(backdropURL, window.location.href).href
+    : url
+};
+
+const wantsReturn = (headers) => Object.entries(headers)
+  .some(([name, value]) => name.toLowerCase() === RETURN_HEADER && value && value !== 'false');
+
+/**
+ * The path of a URL as Laravel routes it. A link may encode other characters than `route()` does,
+ * such as the `@` of an email address, or end with a slash.
+ */
+const routePath = (url) => new URL(onThisOrigin(url)).pathname
+  .replace(/(%[\da-f]{2})+/gi, (encoded) => {
+    try {
+      return decodeURIComponent(encoded)
+    } catch {
+      return encoded
+    }
+  })
+  .replace(/\/+$/, '');
+
+/**
+ * The parameters of a URL as PHP reads them: all values of a list or an object belong to one
+ * parameter. Laravel writes the index of every value in a list, while Inertia leaves it out.
+ */
+const readParams = (url) => {
+  const params = Object.create(null);
+
+  for (const [name, value] of new URL(onThisOrigin(url)).searchParams) {
+    const values = params[name.split('[')[0]] ??= [];
+    const [list] = name.split('[]');
+    const index = values.filter(([other]) => other.startsWith(`${list}[`)).length;
+
+    values.push([name.replace('[]', `[${index}]`), value]);
+  }
+
+  return params
+};
+
+/**
+ * Whether two URLs show the same modal. The server may see another origin than the browser.
+ *
+ * A modal may be reached again with other parameters, such as the active tab. These only matter
+ * when both URLs have a different value for the same one, unless they have to match exactly.
+ */
+const isSameModal = (url, otherURL, exactly) => {
+  const [params, otherParams] = [url, otherURL].map(readParams);
+
+  return routePath(url) === routePath(otherURL)
+    && Object.keys({ ...params, ...otherParams }).every((name) => name in params && name in otherParams
+      ? JSON.stringify(params[name]) === JSON.stringify(otherParams[name])
+      : !exactly)
+};
+
+/**
+ * Put the modal on the screen on top of the close URLs. When it is already among them, it moves
+ * to the top, so that modals linking to each other do not pile up. The last URL always stays.
+ */
+const stackModal = (url, urls) => isSameModal(url, urls.at(-1), true)
+  ? urls
+  : [url, ...urls.filter((other) => !isSameModal(url, other, true))];
+
+/**
+ * Where a modal closes to that a visit with the headers opened over the page on the screen. There
+ * are no URLs when the last one, of the page beneath every modal, leads to this modal instead:
+ * only its base URL is left then.
+ *
+ * A modal may be reached without closing the modals above it, such as through a link or a redirect
+ * after a form. Its own URL is then among the close URLs, and only the ones beneath it are left.
+ */
+const nextCloseURLs = (page, url, headers) => {
+  const { _modal: modal } = page.props;
+  const shownURL = onThisOrigin(page.url);
+  const isShown = isSameModal(url, shownURL, true);
+
+  if (!modal) {
+    return isShown ? [] : [shownURL]
+  }
+
+  const urls = closeURLs(modal);
+  const closes = Boolean(headers[CLOSE_HEADER]);
+
+  // The visit tells where this modal closes to, even when it is also further down.
+  if (closes || wantsReturn(headers)) {
+    const next = closes ? urls.slice(1) : stackModal(shownURL, urls);
+
+    return next.length > 0 && isSameModal(url, next[0], true) ? next.slice(1) : next
+  }
+
+  // The modal on the screen loads again, such as for its deferred props.
+  if (isShown) {
+    return urls
+  }
+
+  // Between modals that share a path, the parameters are all that sets them apart. A page may
+  // share the path of its modals as well.
+  const isExact = routePath(url) === routePath(shownURL);
+  const own = urls.findIndex((other, index) => isSameModal(url, other, isExact || index === urls.length - 1));
+
+  return urls.slice(own + 1)
 };
 
 // What Inertia remembers about the props of a page.
@@ -189,20 +349,8 @@ const isOtherModal = (current, modal) => Boolean(current && modal) && (
  * directly shows over the last of its close URLs.
  */
 const backdropURL = ({ url, props: { _modal: modal } }) => modal
-  ? modal.backdropURL ?? modal.redirectStack?.at(-1) ?? modal.redirectURL
+  ? modal.backdropURL ?? closeURLs(modal).at(-1)
   : url;
-
-/**
- * The URL that the modal closes to. A modal that closes to the page it opened over closes
- * to that page as it is now, which may have been loaded with other data while the modal
- * was open, such as a filter. Other close URLs, such as a previous modal or the base URL of
- * `forceBase()`, stay as they are.
- */
-const closeURL = ({ redirectURL, backdropURL: onScreen, openedOver, forceBase }) => {
-  return redirectURL && onScreen && openedOver && !forceBase && isSameURL(redirectURL, openedOver)
-    ? new URL(onScreen, window.location.href).href
-    : redirectURL
-};
 
 /**
  * The modal of the page, after the page behind it was loaded from another URL, such as with a
@@ -226,17 +374,17 @@ const moveBackdrop = (page, url) => ({
  */
 const refreshFor = (page, { _modal: modal, ...shared }) => {
   const refresh = modal?.refreshBackdrop
-    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.redirectURL, backdropURL(page)) ? modal.redirectURL : undefined }
+    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseURL, backdropURL(page)) ? modal.baseURL : undefined }
     : page.props._modal?.refresh;
 
   return refresh && { ...refresh, shared: [...new Set([...refresh.shared ?? [], ...Object.keys(shared)])] }
 };
 
 /**
- * Turn the response of a modal into the page on the screen with the modal over it.
- * Changes and returns the response.
+ * Turn the response of a modal into the page on the screen with the modal over it. The headers
+ * are the ones of the visit. Changes and returns the response.
  */
-const applyBackdrop = (currentPage, response) => {
+const applyBackdrop = (currentPage, response, headers = {}) => {
   const { _modal: modal } = response.props;
   const currentModal = currentPage.props._modal;
   const opensOtherModal = isOtherModal(currentModal, modal);
@@ -254,6 +402,7 @@ const applyBackdrop = (currentPage, response) => {
 
     response.props._modal = {
       ...shown,
+      closeURLs: shown.forceBase ? [shown.baseURL] : nextCloseURLs(currentPage, response.url, headers),
       ...(refresh && { refresh }),
       backdropURL: backdropURL(currentPage),
       openedOver: currentModal?.openedOver ?? backdropURL(currentPage),
@@ -455,100 +604,6 @@ const addPage$1 = (page, response, loadedFrom, propsBefore) => {
   return response
 };
 
-const CLOSE_HEADER = 'X-Inertia-Modal-Close';
-
-// Tells where to load props of the page behind the modal from. It does not leave the browser.
-const BACKDROP_HEADER = 'X-Inertia-Modal-Backdrop';
-
-// Has a modal answer as if its URL was opened directly, with its own base URL.
-const DIRECT_HEADER = 'X-Inertia-Modal-Direct';
-
-// What `<InfiniteScroll>` sends when it loads another page of a list.
-const MERGE_INTENT_HEADER = 'X-Inertia-Infinite-Scroll-Merge-Intent';
-
-const RETURN_HEADER = 'x-inertia-modal-return';
-
-// Where the modal goes when it closes, and the close URLs of the modals beneath it.
-const REDIRECT_HEADER = 'X-Inertia-Modal-Redirect';
-const STACK_HEADER = 'X-Inertia-Modal-Redirect-Stack';
-
-// Servers limit the size of a header, commonly to 8 KB.
-const MAX_REDIRECTS$1 = 20;
-
-const wantsReturn = (headers) => Object.entries(headers)
-  .some(([name, value]) => name.toLowerCase() === RETURN_HEADER && value && value !== 'false');
-
-/**
- * Put the current modal on top of the close URLs. A modal that is already among
- * them moves to the top, so that modals linking to each other do not pile up. The
- * last URL always stays, since it is the page beneath every modal.
- */
-const stackModal = (currentURL, redirects) => {
-  const beneath = redirects.slice(0, -1).filter((url) => url !== currentURL);
-  const base = redirects.at(-1);
-
-  return currentURL === base
-    ? [...beneath, base]
-    : [currentURL, ...beneath.slice(0, MAX_REDIRECTS$1 - 2), base]
-};
-
-/**
- * Whether the visit loads the modal again, like `router.reload()` and polling do. As
- * with any page, the modal then keeps its state, such as the input of a form.
- */
-const reloadsModal = (visit, currentURL) => visit.async
-  && visit.method === 'get'
-  && visit.preserveState === true
-  && visit.url.pathname === new URL(currentURL).pathname;
-
-/**
- * Build the headers that tell the server about the page and modal a visit is made from.
- * Returns a new object, since the visit shares its headers with the options of the caller.
- *
- * `redirectURL` is where the modal goes when it closes, `redirectStack` holds the
- * close URLs of the modals beneath it (nearest first).
- */
-const modalHeaders = (visit, page, currentURL) => {
-  const headers = { ...visit.headers };
-  // There is no page yet when the app prefetches a page before it mounts.
-  const modal = page?.props?._modal;
-  const [locationURL] = currentURL.split('#');
-
-  if (!modal?.redirectURL) {
-    // The server cannot rely on the referer, which an application may limit to the domain.
-    return { [REDIRECT_HEADER]: locationURL, ...headers }
-  }
-
-  let redirects = [modal.redirectURL, ...(modal.redirectStack ?? [])]
-    // Headers only support a few characters, while a URL may not be encoded yet.
-    .map((url) => new URL(url, currentURL).href);
-
-  if (headers[CLOSE_HEADER] && redirects.length > 1) {
-    // Closing to the modal beneath: hand it back its own close URL.
-    redirects = redirects.slice(1);
-  } else if (wantsReturn(headers)) {
-    redirects = stackModal(locationURL, redirects);
-  }
-
-  const [redirectURL, ...redirectStack] = redirects;
-
-  headers['X-Inertia-Modal-Key'] = modal.key;
-  headers['X-Inertia-Modal-URL'] = locationURL;
-  headers[REDIRECT_HEADER] = redirectURL;
-
-  if (redirectStack.length > 0) {
-    headers[STACK_HEADER] = JSON.stringify(redirectStack);
-  } else {
-    delete headers[STACK_HEADER];
-  }
-
-  if (reloadsModal(visit, currentURL)) {
-    headers['X-Inertia-Modal-Reload'] = 'true';
-  }
-
-  return headers
-};
-
 /**
  * Read what was kept in the session storage, which outlives a full page load in the same tab.
  */
@@ -607,7 +662,7 @@ const rememberModal = (page) => {
 
   store(STORAGE_KEY$2, {
     url: window.location.href,
-    redirects: [modal.redirectURL, ...modal.redirectStack ?? []],
+    closeURLs: closeURLs(modal),
     ...behind(page),
   });
 };
@@ -616,8 +671,8 @@ const forgetModal$1 = () => store(STORAGE_KEY$2, undefined);
 
 /**
  * Remember the same for a modal that is about to open with a full page load, since the assets of
- * the app changed. The request has the URLs that it would have closed to. The modal on the screen
- * is still remembered as well, since the browser stays there when the URL is a download.
+ * the app changed. The headers are the ones of the visit to it. The modal on the screen is still
+ * remembered as well, since the browser stays there when the URL is a download.
  */
 const rememberNextModal = (page, location, headers) => {
   // Such as to log in at another site.
@@ -626,14 +681,12 @@ const rememberNextModal = (page, location, headers) => {
   }
 
   const url = onThisOrigin(location);
-  const redirects = [headers[REDIRECT_HEADER], ...JSON.parse(headers[STACK_HEADER] ?? '[]')];
-  // A modal can lead to one of the modals beneath it, which only closes to the ones beneath that.
-  const beneath = redirects.slice(redirects.findIndex((redirect) => isSameURL(redirect, url)) + 1);
+  const urls = nextCloseURLs(page, url, headers);
 
-  if (beneath.length > 0) {
+  if (urls.length > 0) {
     store(NEXT_STORAGE_KEY, {
       url,
-      redirects: beneath,
+      closeURLs: urls,
       ...behind(page),
       // Otherwise the modal on the screen loads again.
       isOther: !page.props._modal || !isSameURL(url, page.url),
@@ -661,17 +714,16 @@ const restoreModal = (page) => {
     return
   }
 
-  const { redirects: [redirectURL, ...redirectStack], backdropURL, openedOver, isOther } = remembered;
+  const { closeURLs: urls, backdropURL, openedOver, isOther } = remembered;
 
   // This modal always shows its base page, while it did not open yet, or that page failed.
-  if (modal.forceBase && modal.refreshBackdrop && (isOther || !isSamePath(backdropURL, modal.redirectURL))) {
+  if (modal.forceBase && modal.refreshBackdrop && (isOther || !isSamePath(backdropURL, modal.baseURL))) {
     return
   }
 
   page.props._modal = {
     ...modal,
-    // The server decides on the URL that a modal with `forceBase()` closes to.
-    ...(!modal.forceBase && { redirectURL, ...(redirectStack.length > 0 && { redirectStack }) }),
+    ...(!modal.forceBase && { closeURLs: urls }),
     backdropURL,
     openedOver,
   };
@@ -751,8 +803,10 @@ const stayAtModal = (response, url) => {
  * Only the request goes there. For Inertia, the visit and its response stay at the URL in the
  * address bar, the one of the modal. It then cancels the visit when the user leaves the modal,
  * and does not take the response for one that leaves the modal.
+ *
+ * `onResponse()` gets every response, before Inertia does, with the headers of its request.
  */
-const sendToPages = ({ http, page: currentPage }) => {
+const sendToPages = ({ http, page: currentPage, onResponse }) => {
   const client = http.getClient();
 
   const read = (data, part) => {
@@ -783,15 +837,17 @@ const sendToPages = ({ http, page: currentPage }) => {
     return stayAtModal(readLazily(response, () => read(data, part)), part.url)
   };
 
+  const send = async (config) => onResponse(await client.request(config), config.headers ?? {});
+
   const request = async (config) => {
     const { [BACKDROP_HEADER]: part, ...headers } = config.headers ?? {};
 
     if (!part) {
-      return client.request(config).catch((error) => {
+      return send(config).catch((error) => {
         const location = error.response?.headers[LOCATION_HEADER];
 
         // Inertia is about to load this URL in full. It ignores the answer to a prefetch.
-        if (location && headers[REDIRECT_HEADER] && headers.Purpose !== 'prefetch') {
+        if (location && headers['X-Inertia'] && headers.Purpose !== 'prefetch') {
           rememberNextModal(currentPage(), location, headers);
         }
 
@@ -799,15 +855,15 @@ const sendToPages = ({ http, page: currentPage }) => {
       })
     }
 
-    const send = (url) => client.request({ ...config, url: onThisOrigin(url), headers: { ...headers, ...part.headers } });
+    const load = (url) => send({ ...config, url: onThisOrigin(url), headers: { ...headers, ...part.headers } });
 
     // This is for all of the page, and also takes the answers that Inertia counts as an error.
     if (part.load) {
-      return part.load((url) => send(url).catch((error) => error.response ?? Promise.reject(error)))
+      return part.load((url) => load(url).catch((error) => error.response ?? Promise.reject(error)))
     }
 
     try {
-      return receive(await send(part.url), part)
+      return receive(await load(part.url), part)
     } catch (error) {
       if (error.response) {
         receive(error.response, part);
@@ -976,7 +1032,7 @@ const needsNewAssets = ({ status, headers }, page) => {
  * Add the modal that turned out to be behind the modal on the screen. Closing leads to it
  * first, and then to the page behind it.
  */
-const addModal = ({ deferredProps, ...page }, { redirectURL, flash }) => {
+const addModal = ({ deferredProps, ...page }, { baseURL, flash }) => {
   const { _modal: modal } = page.props;
   const { refresh } = modal;
 
@@ -986,19 +1042,19 @@ const addModal = ({ deferredProps, ...page }, { redirectURL, flash }) => {
       ...page.props,
       _modal: {
         ...modal,
-        redirectStack: [...modal.redirectStack ?? [], redirectURL],
+        closeURLs: [...closeURLs(modal), baseURL],
         flash: { ...modal.flash, ...flash },
         // The page that a refresh replaces is still on the screen.
-        ...(refresh ? { refresh: { ...refresh, url: redirectURL } } : { backdropURL: redirectURL, openedOver: redirectURL }),
+        ...(refresh ? { refresh: { ...refresh, url: baseURL } } : { backdropURL: baseURL, openedOver: baseURL }),
       },
     },
   }
 };
 
-const isLoop = ({ url, props: { _modal: modal } }, { redirectURL }) => {
-  const urls = [url, modal.redirectURL, ...modal.redirectStack ?? []];
+const isLoop = ({ url, props: { _modal: modal } }, { baseURL }) => {
+  const urls = [url, ...closeURLs(modal)];
 
-  return urls.length > MAX_MODALS || urls.some((other) => isSameURL(other, redirectURL))
+  return urls.length > MAX_MODALS || urls.some((other) => isSameURL(other, baseURL))
 };
 
 /**
@@ -2303,9 +2359,7 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
     }
   });
 
-  sendToPages({ http, page: currentPage });
-
-  http.onResponse((response) => {
+  const onResponse = (response, headers) => {
     const page = currentPage();
 
     if ('x-inertia-modal' in response.headers) {
@@ -2326,7 +2380,7 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
           answer.component = latest.component;
         }
 
-        return rememberLoaded(applyBackdrop(backdrop, answer), props)
+        return rememberLoaded(applyBackdrop(backdrop, answer, headers), props)
       });
       response.headers['x-inertia'] = 'true';
     } else if ('x-inertia' in response.headers && page?.props._modal) {
@@ -2335,7 +2389,9 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
     }
 
     return response
-  });
+  };
+
+  sendToPages({ http, page: currentPage, onResponse });
 
   router.on('beforeUpdate', ({ detail: { page: nextPage } }) => {
     const page = currentPage();
@@ -2529,13 +2585,13 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
    */
   const redirect = (options = {}) => {
     const current = modal();
-    const { key, redirectURL } = current ?? {};
-    const url = current && closeURL(current);
 
-    if (!url) {
+    if (!current) {
       return render(null)
     }
 
+    const { key } = current;
+    const url = closeURL(current);
     let before;
     const stopListening = router.on('before', (event) => {
       before = event;
@@ -2549,7 +2605,7 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
 
         return options.onFinish?.(visit)
       },
-    }, redirectURL));
+    }, closeURLs(current)[0]));
 
     stopListening();
 

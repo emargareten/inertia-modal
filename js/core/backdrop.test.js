@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import '../testing/browser.js'
-import { applyBackdrop, backdropURL, closeURL } from './backdrop.js'
+import { applyBackdrop, backdropURL } from './backdrop.js'
 
 const pageWithModal = (overrides = {}) => ({
   component: 'Posts/Index',
@@ -11,7 +11,7 @@ const pageWithModal = (overrides = {}) => ({
     _modal: {
       key: 'modal-1',
       component: 'Posts/Show',
-      redirectURL: '/posts',
+      baseURL: '/posts',
       props: { comments: [{ id: 1 }] },
     },
   },
@@ -25,7 +25,7 @@ const modalResponse = (overrides = {}) => ({
     _modal: {
       key: 'modal-2',
       component: 'Posts/Show',
-      redirectURL: '/posts',
+      baseURL: '/posts',
       props: { comments: [{ id: 2 }] },
     },
   },
@@ -130,14 +130,6 @@ test('a page leaves out the deferred props of a modal that a partial visit close
   assert.deepEqual(page.initialDeferredProps, { default: ['stats'] })
 })
 
-test('a modal closes to the page it opened over as that page is now', () => {
-  const opened = applyBackdrop({ component: 'Posts/Index', url: '/posts?page=2', props: {} }, modalResponse())
-
-  assert.equal(closeURL(opened.props._modal), '/posts')
-  assert.equal(closeURL({ ...opened.props._modal, redirectURL: '/posts?page=2' }), 'https://app.test/posts?page=2')
-  assert.equal(closeURL({ ...opened.props._modal, redirectURL: '/posts?page=2', backdropURL: '/posts?page=2&search=ann' }), 'https://app.test/posts?page=2&search=ann')
-})
-
 test('the deferred props of a modal are loaded again when coming back to it', () => {
   const currentPage = pageWithModal({ initialDeferredProps: { default: ['posts', '_modal.props.old'] } })
   const page = applyBackdrop(currentPage, modalResponse({ deferredProps: { default: ['_modal.props.stats'] } }))
@@ -174,6 +166,6 @@ test('modals remember the URL of the page beneath them', () => {
 test('the page beneath a modal that opened directly is the last close URL', () => {
   const page = (modal) => ({ url: '/posts/1', props: { _modal: modal } })
 
-  assert.equal(backdropURL(page({ redirectURL: '/posts' })), '/posts')
-  assert.equal(backdropURL(page({ redirectURL: '/posts/2', redirectStack: ['/posts'] })), '/posts')
+  assert.equal(backdropURL(page({ baseURL: '/posts' })), '/posts')
+  assert.equal(backdropURL(page({ baseURL: '/posts/2', closeURLs: ['/posts/2', '/posts'] })), '/posts')
 })

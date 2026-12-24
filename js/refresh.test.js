@@ -6,7 +6,7 @@ import { createAppOnScreen, screen } from './testing/renderer.js'
 // A modal with a modal beneath it, and a filter that was applied to the page while it was open.
 window.sessionStorage.setItem('inertia-modal-open', JSON.stringify({
   url: `${origin}/tasks/5?tab=files`,
-  redirects: [`${origin}/items/1`, `${origin}/items`],
+  closeURLs: [`${origin}/items/1`, `${origin}/items`],
   backdropURL: '/items?filter=done#archive',
   openedOver: '/items',
 }))
@@ -23,7 +23,7 @@ const Task = {
   setup(props) {
     // A modal may close as soon as it mounts.
     onMounted(() => {
-      closesTo = usePage().props._modal.redirectURL
+      closesTo = usePage().props._modal.closeURLs[0]
     })
 
     return () => h('dialog', [props.title, props.comments].filter(Boolean).join(' '))
@@ -39,7 +39,7 @@ const directPage = {
   component: 'Task',
   props: {
     errors: {},
-    _modal: { component: 'Task', key: 'fresh', redirectURL: `${origin}/projects/1`, props: { title: 'Task 5' }, direct: true },
+    _modal: { component: 'Task', key: 'fresh', baseURL: `${origin}/projects/1`, props: { title: 'Task 5' }, direct: true },
   },
   deferredProps: { default: ['_modal.props.comments'] },
   url: '/tasks/5?tab=files',
@@ -52,7 +52,7 @@ server.respond = ({ url, headers }) => headers['x-inertia-partial-data']
       ...directPage,
       deferredProps: undefined,
       component: headers['x-inertia-partial-component'],
-      props: { _modal: { component: 'Task', props: { comments: 'comments' } } },
+      props: { _modal: { component: 'Task', baseURL: `${origin}/projects/1`, props: { comments: 'comments' } } },
     }
   : { component: 'Items', props: { errors: {}, items: path(url) }, url: path(url), version: null }
 
@@ -79,7 +79,7 @@ test('a modal has the same page and modal behind it after a refresh', async () =
   // Ready for the next refresh.
   assert.deepEqual(stored(), {
     url: `${origin}/tasks/5?tab=files`,
-    redirects: [`${origin}/items/1`, `${origin}/items`],
+    closeURLs: [`${origin}/items/1`, `${origin}/items`],
     backdropURL: '/items?filter=done#archive',
     openedOver: '/items',
   })
@@ -88,6 +88,5 @@ test('a modal has the same page and modal behind it after a refresh', async () =
   await settle()
 
   assert.equal(tab.url, `${origin}/items/1`)
-  assert.equal(server.requests.at(-1).headers['x-inertia-modal-redirect'], `${origin}/items`)
   assert.equal(stored(), null)
 })

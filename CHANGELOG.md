@@ -8,6 +8,7 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 - A `wrapper` option for the Vue plugin and React's `setupModal()`: a component that renders around the modals, such as with the providers of the layout.
 - `assertModalProps()` for tests, which asserts the props of a modal, such as `->assertModalProps(fn (AssertableJson $props) => $props->where('user.id', 1))`.
+- `assertModal()` can check the base URL of every modal, not only of one that is opened directly.
 
 ### Changed
 
@@ -26,6 +27,8 @@ All notable changes to `inertia-modal` will be documented in this file.
 - With server-side rendering, the server needs the Vue plugin or React's `setupModal()` as well, such as in `ssr.js`. Without it, Vue renders the whole page again in the browser.
 - In React, `setupModal()` takes the element of the app and returns the one to render: `setupModal(<App {...props} />)` instead of `setupModal({ page: props.initialPage })`. It requires Inertia 3.12.
 - The modal is now the `_modal` prop of the page instead of `modal`, so that pages and shared props can use that name. Change it where your app or its tests use it, such as in `page.props.modal`, `only: ['modal.props']` or `->where('modal.props.user.id', 1)`. `useModal()`, `modalData()` and `assertModal()` work as before. Tests can use `assertModalProps()` instead of the name.
+- The browser alone decides where a modal closes to. The `_modal` prop has the `baseURL` of the modal instead of a `redirectURL` and `redirectStack`, and the `X-Inertia-Modal-Redirect` header has no effect anymore. More than 20 modals can be stacked with the `X-Inertia-Modal-Return` header.
+- Every modal needs a base URL, also when it is only opened from a page. A modal without one now always fails, instead of only when its URL is opened directly.
 - Props of the page behind an open modal load from the URL of that page, through its own route and middleware, instead of through the modal.
 - A filter of the page behind a modal no longer ends up in the URL of the modal, or in the history, unless that URL already has the same parameter. To clear one, send an empty value instead of `undefined`.
 - A visit that names props of both the modal and the page behind it loads them in separate requests. For a form, the props of the page arrive after its `onSuccess` callback runs.
@@ -40,6 +43,7 @@ All notable changes to `inertia-modal` will be documented in this file.
 ### Fixed
 
 - Fixed the live props of the page behind a modal no longer updating once a modal opens.
+- Fixed a modal that could not be closed when it opened by closing another modal to a URL that redirects to it, such as with `forceBase()`.
 - Fixed `useModal()` in Vue giving the modal of another request on a server that renders several pages at the same time.
 - Fixed big integers arriving as objects in modals, and in the page behind them, with Inertia's `preserve_big_integers` option.
 

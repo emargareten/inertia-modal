@@ -4,7 +4,7 @@ import { origin, server } from './testing/browser.js'
 
 window.sessionStorage.setItem('inertia-modal-open', JSON.stringify({
   url: `${origin}/tasks/5`,
-  redirects: [`${origin}/items?filter=done`],
+  closeURLs: [`${origin}/items?filter=done`],
   backdropURL: '/items?filter=done',
   openedOver: '/items?filter=done',
 }))
@@ -37,7 +37,7 @@ test('a modal that closes as soon as it mounts leads to the page from before a r
   await createInertiaApp({
     page: {
       component: 'Task',
-      props: { errors: {}, _modal: { component: 'Task', key: 'fresh', redirectURL: `${origin}/projects`, props: {}, direct: true } },
+      props: { errors: {}, _modal: { component: 'Task', key: 'fresh', baseURL: `${origin}/projects`, props: {}, direct: true } },
       url: '/tasks/5',
       version: null,
     },

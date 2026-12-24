@@ -70,7 +70,7 @@ test('a page without a modal hides it', () => {
 
 test('closing visits the close URL and removes the modal', () => {
   const router = fakeRouter()
-  const { controller, calls } = controllerFor({ modal: { key: 'a', component: 'Users/Show', redirectURL: '/users' } }, router)
+  const { controller, calls } = controllerFor({ modal: { key: 'a', component: 'Users/Show', baseURL: '/users' } }, router)
 
   controller.update()
   controller.redirect({ replace: false })
@@ -83,7 +83,7 @@ test('closing visits the close URL and removes the modal', () => {
 
 test('a modal stays open when its closing visit is cancelled', () => {
   const router = fakeRouter({ cancels: true })
-  const { controller, calls } = controllerFor({ modal: { key: 'a', component: 'Users/Show', redirectURL: '/users' } }, router)
+  const { controller, calls } = controllerFor({ modal: { key: 'a', component: 'Users/Show', baseURL: '/users' } }, router)
 
   controller.update()
   controller.redirect({ replace: false })

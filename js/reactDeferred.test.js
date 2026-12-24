@@ -13,7 +13,7 @@ const firstPage = {
   component: 'Items/Index',
   props: {
     errors: {},
-    _modal: { component: 'Items/Show', key: 'first', redirectURL: '/items', props: { title: 'Item 1' } },
+    _modal: { component: 'Items/Show', key: 'first', baseURL: '/items', props: { title: 'Item 1' } },
   },
   url: '/items/1',
   version: null,
