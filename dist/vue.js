@@ -373,7 +373,7 @@ const moveBackdrop = (page, url) => ({
  *   flashed to the session for only that response.
  */
 const refreshFor = (page, { _modal: modal, ...shared }) => {
-  const refresh = modal?.refreshBackdrop
+  const refresh = modal?.refreshPage
     ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseURL, backdropURL(page)) ? modal.baseURL : undefined }
     : page.props._modal?.refresh;
 
@@ -398,7 +398,7 @@ const applyBackdrop = (currentPage, response, headers = {}) => {
   }
 
   if (modal || currentModal) {
-    const { refreshBackdrop, ...shown } = modal ?? currentModal;
+    const { refreshPage, ...shown } = modal ?? currentModal;
 
     response.props._modal = {
       ...shown,
@@ -559,7 +559,7 @@ const withoutBackdrop = (page) => {
  * the ones that were on the screen when it was requested.
  */
 const addPage$1 = (page, response, loadedFrom, propsBefore) => {
-  const { direct, refresh, refreshBackdrop, flash, ...modal } = page.props._modal;
+  const { direct, refresh, refreshPage, flash, ...modal } = page.props._modal;
 
   // Anything but the shared props is something that the app changed while there was no page yet,
   // such as with `router.replaceProp()`.
@@ -717,7 +717,7 @@ const restoreModal = (page) => {
   const { closeURLs: urls, backdropURL, openedOver, isOther } = remembered;
 
   // This modal always shows its base page, while it did not open yet, or that page failed.
-  if (modal.forceBase && modal.refreshBackdrop && (isOther || !isSamePath(backdropURL, modal.baseURL))) {
+  if (modal.forceBase && modal.refreshPage && (isOther || !isSamePath(backdropURL, modal.baseURL))) {
     return
   }
 
@@ -961,7 +961,7 @@ const isDirect = (page) => Boolean(page?.props?._modal?.direct);
 
 /**
  * Where the page behind the modal has to load from, when it isn't there yet, or has to load again
- * since the modal asked for that with `refreshBackdrop()`.
+ * since the modal asked for that with `refreshPage()`.
  */
 const neededPage = (page) => {
   const { refresh } = page?.props?._modal ?? {};
@@ -2511,7 +2511,7 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
    *
    * @param {import('@inertiajs/core').VisitOptions} options
    */
-  const redirect = (options = {}) => {
+  const leave = (options = {}) => {
     const current = modal();
 
     if (!current) {
@@ -2546,7 +2546,7 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
     render(null);
   };
 
-  return { update, close, redirect }
+  return { update, close, leave }
 };
 
 const page = usePage();
@@ -2606,7 +2606,7 @@ const startWith = (component) => {
   show.value = isServerRendered();
 };
 
-const onScreen = { show, vnode, close: controller.close, redirect: controller.redirect, props };
+const onScreen = { show, vnode, close: controller.close, leave: controller.leave, props };
 
 const SERVER_MODAL = Symbol('inertia-modal on a server');
 

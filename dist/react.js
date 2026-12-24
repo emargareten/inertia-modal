@@ -373,7 +373,7 @@ const moveBackdrop = (page, url) => ({
  *   flashed to the session for only that response.
  */
 const refreshFor = (page, { _modal: modal, ...shared }) => {
-  const refresh = modal?.refreshBackdrop
+  const refresh = modal?.refreshPage
     ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseURL, backdropURL(page)) ? modal.baseURL : undefined }
     : page.props._modal?.refresh;
 
@@ -398,7 +398,7 @@ const applyBackdrop = (currentPage, response, headers = {}) => {
   }
 
   if (modal || currentModal) {
-    const { refreshBackdrop, ...shown } = modal ?? currentModal;
+    const { refreshPage, ...shown } = modal ?? currentModal;
 
     response.props._modal = {
       ...shown,
@@ -559,7 +559,7 @@ const withoutBackdrop = (page) => {
  * the ones that were on the screen when it was requested.
  */
 const addPage$1 = (page, response, loadedFrom, propsBefore) => {
-  const { direct, refresh, refreshBackdrop, flash, ...modal } = page.props._modal;
+  const { direct, refresh, refreshPage, flash, ...modal } = page.props._modal;
 
   // Anything but the shared props is something that the app changed while there was no page yet,
   // such as with `router.replaceProp()`.
@@ -717,7 +717,7 @@ const restoreModal = (page) => {
   const { closeURLs: urls, backdropURL, openedOver, isOther } = remembered;
 
   // This modal always shows its base page, while it did not open yet, or that page failed.
-  if (modal.forceBase && modal.refreshBackdrop && (isOther || !isSamePath(backdropURL, modal.baseURL))) {
+  if (modal.forceBase && modal.refreshPage && (isOther || !isSamePath(backdropURL, modal.baseURL))) {
     return
   }
 
@@ -961,7 +961,7 @@ const isDirect = (page) => Boolean(page?.props?._modal?.direct);
 
 /**
  * Where the page behind the modal has to load from, when it isn't there yet, or has to load again
- * since the modal asked for that with `refreshBackdrop()`.
+ * since the modal asked for that with `refreshPage()`.
  */
 const neededPage = (page) => {
   const { refresh } = page?.props?._modal ?? {};
@@ -2583,7 +2583,7 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
    *
    * @param {import('@inertiajs/core').VisitOptions} options
    */
-  const redirect = (options = {}) => {
+  const leave = (options = {}) => {
     const current = modal();
 
     if (!current) {
@@ -2618,7 +2618,7 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
     render(null);
   };
 
-  return { update, close, redirect }
+  return { update, close, leave }
 };
 
 // The modal to render, whether it shows, and how often a modal was rendered. Only changes
@@ -2669,7 +2669,7 @@ const useModalState = () => {
 
 /**
  * The modal on the screen: whether it shows, the props of the modal of the page, and how to
- * close it. `close()` hides it, such as for a transition, and `redirect()` visits the URL it
+ * close it. `close()` hides it, such as for a transition, and `leave()` visits the URL it
  * closes to. The props come from the page that React renders, like in Vue, so they are the
  * same on the server, and follow every page.
  */
@@ -2677,7 +2677,7 @@ const useModal = () => {
   const { show } = useModalState();
   const page = usePage();
 
-  return { show, props: page.props._modal?.props, close: controller.close, redirect: controller.redirect }
+  return { show, props: page.props._modal?.props, close: controller.close, leave: controller.leave }
 };
 
 /**

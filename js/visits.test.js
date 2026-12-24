@@ -90,7 +90,7 @@ const visit = async (url, options = {}) => {
 }
 
 const close = async (options) => {
-  useModal().redirect(options)
+  useModal().leave(options)
   await settle()
 }
 
@@ -259,7 +259,7 @@ test('closing replaces the modal when the browser refuses to go back', async () 
 test('closing twice only leaves the modal once', async () => {
   await visit(item)
 
-  useModal().redirect()
+  useModal().leave()
   await close()
 
   assert.equal(tab.position, 1)
@@ -272,7 +272,7 @@ test('a visit started right after closing wins', async () => {
   server.respond = (request) => request.url === other ? listPage(other) : respond(request)
   await visit(item)
 
-  useModal().redirect()
+  useModal().leave()
   await visit(other)
 
   assert.equal(tab.url, other)
@@ -327,7 +327,7 @@ test('the modal opens again when another visit interrupts closing it', async () 
   server.respond = (request) => request.url === list ? listPage() : partialModalPage(request)
 
   // The visit stays on the modal.
-  useModal().redirect()
+  useModal().leave()
   await requestSent()
   await visit(item, { only: ['_modal.props.item'], preserveState: true })
   assert.equal(tab.url, item)
@@ -336,7 +336,7 @@ test('the modal opens again when another visit interrupts closing it', async () 
 
   // The visit fails.
   server.respond = () => new Error('offline')
-  useModal().redirect()
+  useModal().leave()
   await requestSent()
   await visit(task, { onNetworkError: () => false })
   assert.equal(tab.url, item)
@@ -344,7 +344,7 @@ test('the modal opens again when another visit interrupts closing it', async () 
 
   // The visit leads to another page.
   server.respond = respond
-  useModal().redirect()
+  useModal().leave()
   await requestSent()
   await visit(home)
   assert.equal(tab.url, home)
@@ -502,7 +502,7 @@ describe('props of the page behind a modal', () => {
     assert.deepEqual(currentPage().props._modal.props, { modal: 'loaded' })
     assert.equal(useModal().show.value, true)
 
-    useModal().redirect()
+    useModal().leave()
     await settle()
 
     assert.deepEqual(currentPage().props.modal, { component: 'Phone 4' })
@@ -1509,8 +1509,8 @@ test('closing a modal starts infinite scroll over', async () => {
   const scrollProps = { items: { pageName: 'page', previousPage: null, nextPage: 2, currentPage: 1, reset: false } }
   const remembered = 'inertia:infinite-scroll-data:items'
   const closeThrough = {
-    redirect: () => close(),
-    'redirect with state': () => close({ preserveState: true }),
+    'leave()': () => close(),
+    'leave() with state': () => close({ preserveState: true }),
     form: () => visit(item, { method: 'put', preserveState: true }),
   }
 

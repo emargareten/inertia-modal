@@ -235,7 +235,7 @@ const dialog = () => container.querySelector('dialog')
 /** Remove the modal once it has left the screen, like a modal does after its transition. */
 const removeModal = async () => {
   await until(() => dialog()?.getAttribute('data-show') === 'false')
-  modal.redirect()
+  modal.leave()
   await until(() => dialog() === null)
 }
 
@@ -248,7 +248,7 @@ test('a modal opens over the first page', async () => {
   assert.equal(container.querySelector('form').textContent, 'Login')
   assert.equal(tab.url, item)
 
-  modal.redirect()
+  modal.leave()
   await until(() => dialog() === null && tab.url === login)
 })
 
@@ -286,12 +286,12 @@ test('close() hides the modal and keeps it rendered', async () => {
 })
 
 test('closing returns to the modal beneath, then to the page', async () => {
-  modal.redirect()
+  modal.leave()
   await until(() => dialog()?.textContent === 'Item 1' && tab.url === item)
 
   assert.equal(server.requests.at(-1).headers['x-inertia-modal-close'], 'true')
 
-  modal.redirect()
+  modal.leave()
   await until(() => dialog() === null && tab.url === list)
 
   assert.equal(container.querySelector('p').textContent, 'Items')
@@ -311,7 +311,7 @@ test('a modal that replaces another one never renders the previous one with its 
 
     assert.deepEqual(errors, [])
 
-    modal.redirect()
+    modal.leave()
     await until(() => dialog() === null && tab.url === list)
   } finally {
     console.error = report
@@ -327,7 +327,7 @@ test('a modal opens over a page with another layout', async () => {
 
   assert.equal(container.querySelector('form').textContent, 'Login')
 
-  modal.redirect()
+  modal.leave()
   await until(() => dialog() === null && tab.url === login)
 })
 
@@ -458,7 +458,7 @@ test('a modal prop named key that changes keeps the modal mounted', async () => 
 
   assert.equal(shown.Settings.size, 1)
 
-  modal.redirect()
+  modal.leave()
   await until(() => dialog() === null && tab.url === list)
 })
 
@@ -469,7 +469,7 @@ test('a deferred prop of a modal arrives together with the page', async () => {
   // The same instance, so it didn't fail and load again in between.
   assert.equal(shown.Stats.size, 1)
 
-  modal.redirect()
+  modal.leave()
   await until(() => tab.url === list && !dialog())
 })
 
@@ -480,7 +480,7 @@ test('closing a modal while the page of the next one loads closes the modal on t
   // Inertia loads the component of the page after `beforeUpdate`.
   const stopListening = router.on('beforeUpdate', () => {
     stopListening()
-    queueMicrotask(() => modal.redirect())
+    queueMicrotask(() => modal.leave())
   })
 
   router.visit(other, { headers: { 'X-Inertia-Modal-Return': 'true' } })
@@ -493,7 +493,7 @@ test('closing a modal while the page of the next one loads closes the modal on t
   // In older Inertia versions, the next modal still shows up after the closing visit started,
   // and hides once that lands. Its leave transition would then remove it.
   if (dialog()) {
-    modal.redirect()
+    modal.leave()
     await until(() => dialog() === null)
   }
 })
@@ -517,7 +517,7 @@ test('a modal keeps its state while Suspense hides the app for a moment', async 
   assert.equal(dialog()?.textContent, 'Item 1')
   assert.equal(shown.Show.size, instancesShown)
 
-  modal.redirect()
+  modal.leave()
   await until(() => dialog() === null && tab.url === list)
 })
 
@@ -540,7 +540,7 @@ test('useModal() follows the props of every page', async () => {
 
   assert.equal(title(), 'Item 2')
 
-  modal.redirect()
+  modal.leave()
   await until(() => dialog() === null && tab.url === login)
 })
 
@@ -586,7 +586,7 @@ test('a list keeps all its pages when a modal over it closes', async () => {
     const shown = new Set()
     const watch = setInterval(() => shown.add(text()))
 
-    modal.redirect()
+    modal.leave()
     await until(() => dialog() === null && text().startsWith('new'))
     clearInterval(watch)
     shown.add(text())

@@ -69,7 +69,7 @@ const visit = async (url) => {
 }
 
 const close = async () => {
-  current.redirect()
+  current.leave()
   await settle()
 }
 

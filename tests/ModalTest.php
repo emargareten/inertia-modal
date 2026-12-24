@@ -67,7 +67,7 @@ class ModalTest extends TestCase
     public function test_a_direct_visit_only_renders_the_modal()
     {
         Route::get('failing', fn () => $this->fail('The page behind the modal should not be rendered.'));
-        Route::get('failing/1', fn () => Inertia::modal('Posts/Show')->baseURL('/failing')->refreshBackdrop());
+        Route::get('failing/1', fn () => Inertia::modal('Posts/Show')->baseURL('/failing')->refreshPage());
 
         $this->get('/failing/1')
             ->assertSuccessful()
@@ -474,9 +474,9 @@ class ModalTest extends TestCase
         $this->visitModal('posts.show.refresh')
             ->assertHeader('X-Inertia-Modal')
             ->assertJsonPath('component', 'Posts/Show')
-            ->assertJsonPath('props._modal.refreshBackdrop', true);
+            ->assertJsonPath('props._modal.refreshPage', true);
 
-        $this->visitModal('posts.show')->assertJsonMissingPath('props._modal.refreshBackdrop');
+        $this->visitModal('posts.show')->assertJsonMissingPath('props._modal.refreshPage');
     }
 
     public function test_the_page_behind_a_modal_that_is_already_open_is_not_refreshed()
@@ -485,17 +485,17 @@ class ModalTest extends TestCase
 
         $this->visitModal('posts.show.refresh', [...$current, 'X-Inertia-Modal-Reload' => 'true'])
             ->assertJsonPath('props._modal.key', 'current-key')
-            ->assertJsonMissingPath('props._modal.refreshBackdrop');
+            ->assertJsonMissingPath('props._modal.refreshPage');
 
         $this->visitModal('posts.show.refresh', [
             'X-Inertia-Partial-Component' => 'Home',
             'X-Inertia-Partial-Data' => '_modal',
-        ])->assertJsonMissingPath('props._modal.refreshBackdrop');
+        ])->assertJsonMissingPath('props._modal.refreshPage');
 
         $this->withValidationErrors()
             ->visitModal('posts.show.refresh', $current)
             ->assertJsonPath('props._modal.key', 'current-key')
-            ->assertJsonMissingPath('props._modal.refreshBackdrop');
+            ->assertJsonMissingPath('props._modal.refreshPage');
     }
 
     public function test_a_modal_can_have_every_type_of_prop()

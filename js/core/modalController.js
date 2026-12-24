@@ -71,7 +71,7 @@ export const createModalController = ({ router, modal, render, show, afterRender
    *
    * @param {import('@inertiajs/core').VisitOptions} options
    */
-  const redirect = (options = {}) => {
+  const leave = (options = {}) => {
     const current = modal()
 
     if (!current) {
@@ -106,5 +106,5 @@ export const createModalController = ({ router, modal, render, show, afterRender
     render(null)
   }
 
-  return { update, close, redirect }
+  return { update, close, leave }
 }

@@ -25,5 +25,5 @@ export function useModal(): {
     show: boolean
     props: Record<string, unknown> | undefined
     close: () => void
-    redirect: (options?: Parameters<typeof router.visit>[1]) => void
+    leave: (options?: Parameters<typeof router.visit>[1]) => void
 }

@@ -170,7 +170,7 @@ const watchList = async (callback) => {
 }
 
 const close = async (options) => {
-  useModal().redirect(options)
+  useModal().leave(options)
   await settle()
 }
 
@@ -229,7 +229,7 @@ test('a list keeps all its pages when the modal over it loads the page again', a
     const response = respond(request)
 
     if (response.component === 'Items/Show') {
-      response.props._modal.refreshBackdrop = true
+      response.props._modal.refreshPage = true
     }
 
     return response

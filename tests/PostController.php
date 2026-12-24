@@ -27,7 +27,7 @@ class PostController
     {
         return Inertia::modal('Posts/Show', ['post' => $post])
             ->baseRoute('posts.index')
-            ->refreshBackdrop();
+            ->refreshPage();
     }
 
     public function urlResolver(Post $post)

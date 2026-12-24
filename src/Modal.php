@@ -26,7 +26,7 @@ class Modal implements Responsable
 
     protected string $baseURL;
 
-    protected bool $refreshBackdrop = false;
+    protected bool $refreshPage = false;
 
     protected bool $forceBase = false;
 
@@ -67,9 +67,9 @@ class Modal implements Responsable
      * Load the page behind the modal again when the modal opens. Together with `forceBase()`,
      * the page of the base URL takes its place.
      */
-    public function refreshBackdrop(bool $refresh = true): static
+    public function refreshPage(bool $refresh = true): static
     {
-        $this->refreshBackdrop = $refresh;
+        $this->refreshPage = $refresh;
 
         return $this;
     }
@@ -203,8 +203,8 @@ class Modal implements Responsable
         }
 
         // The client then loads the page behind the modal, once the modal is on the screen.
-        if ($this->refreshBackdrop && $currentKey === null && ! $this->isPartialVisit()) {
-            $modal['refreshBackdrop'] = true;
+        if ($this->refreshPage && $currentKey === null && ! $this->isPartialVisit()) {
+            $modal['refreshPage'] = true;
         }
 
         return ['_modal' => $modal, ...Arr::prependKeysWith($dotted, '_modal.props.')];

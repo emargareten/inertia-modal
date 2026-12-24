@@ -161,7 +161,7 @@ test('a modal that is opened directly shows first, and the page behind it once t
   assert.equal(tab.state.page.component, 'Items/Index')
   assert.equal(tab.state.page.props._modal.direct, undefined)
 
-  current.redirect()
+  current.leave()
   await settle()
   await release()
 
@@ -394,7 +394,7 @@ test('the modal can close before the page behind it arrives', async () => {
   const release = holdBack(list)
 
   await open(item)
-  current.redirect()
+  current.leave()
   await settle()
   await release()
 
@@ -414,7 +414,7 @@ test('another modal can open before the page behind the first one arrives', asyn
 
   assert.equal(shows(), '<main><p>items A B</p></main><dialog>/items/2</dialog>')
 
-  current.redirect()
+  current.leave()
   await settle()
 
   assert.equal(shows(), '<main><p>items A B</p></main>')
@@ -461,7 +461,7 @@ test('a filter for the page before it is there loads that page with it', async (
 
   assert.equal(requested().at(-1), '/items?filter=done')
 
-  current.redirect()
+  current.leave()
   await settle()
 
   assert.equal(tab.url, `${list}?filter=done`)
@@ -544,7 +544,7 @@ test('a page behind the modal that redirects shows the page it leads to', async 
 
   assert.equal(shows(), '<p>people</p><dialog>/items/1</dialog>')
 
-  current.redirect()
+  current.leave()
   await settle()
 
   assert.equal(tab.url, people)
@@ -561,7 +561,7 @@ test('a page behind the modal that redirects to a fragment shows behind the moda
   assert.equal(shows(), '<p>people</p><dialog>/items/1</dialog>')
   assert.deepEqual(tab.loaded, [])
 
-  current.redirect()
+  current.leave()
   await settle()
 
   assert.equal(tab.url, `${people}#staff`)
@@ -589,7 +589,7 @@ test('the modal closes to the fragment of its base URL', async () => {
 
   assert.equal(shows(), '<main><p>items A B</p></main><dialog>/items/1</dialog>')
 
-  current.redirect()
+  current.leave()
   await settle()
 
   assert.equal(tab.url, `${list}#archive`)
@@ -600,7 +600,7 @@ test('the modal closes to the fragment of its base URL', async () => {
     await open(item, { baseURL: `${list}#archive` })
     router.reload({ only: ['items'], data })
     await settle()
-    current.redirect()
+    current.leave()
     await settle()
 
     assert.equal(tab.url, url)
@@ -673,12 +673,12 @@ test('a modal that is the page behind another one is there when that closes', as
   assert.deepEqual(requested(), ['/items/1', '/items'])
   assert.equal(modalsMounted, 1)
 
-  current.redirect()
+  current.leave()
   await settle()
 
   assert.equal(shows(), '<main><p>items A B</p></main><dialog>/items/1</dialog>')
 
-  current.redirect()
+  current.leave()
   await settle()
 
   assert.equal(shows(), '<main><p>items A B</p></main>')

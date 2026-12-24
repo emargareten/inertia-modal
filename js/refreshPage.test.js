@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test'
 import { origin, server, settle, tab } from './testing/browser.js'
 import { createAppOnScreen, screen } from './testing/renderer.js'
 
-// Modals that use `refreshBackdrop()`, also together with `forceBase()`. The browser loads the
+// Modals that use `refreshPage()`, also together with `forceBase()`. The browser loads the
 // page behind them after they open.
 const { createInertiaApp, router, usePage } = await import('@inertiajs/vue3')
 const { h, onMounted, ref } = await import('vue')
@@ -69,7 +69,7 @@ const modalResponse = ({ url, headers }, { base, refreshes = true, shared = {}, 
         baseURL: base ?? list,
         props: { title: path(url) },
         ...(base && { forceBase: true }),
-        ...(refreshes && !isOpen && { refreshBackdrop: true }),
+        ...(refreshes && !isOpen && { refreshPage: true }),
         ...(isDirect && { direct: true }),
       },
     }),
@@ -110,7 +110,7 @@ const visit = async (url, options) => {
 }
 
 const close = async () => {
-  current.redirect()
+  current.leave()
   await settle()
 }
 
@@ -165,7 +165,7 @@ test('the page behind the modal loads again once the modal is open, and keeps it
 
   // Going back to the modal has nothing left to load.
   assert.equal(tab.state.page.props._modal.refresh, undefined)
-  assert.equal(tab.state.page.props._modal.refreshBackdrop, undefined)
+  assert.equal(tab.state.page.props._modal.refreshPage, undefined)
 
   responses[list] = listPage
   await close()
@@ -364,7 +364,7 @@ test('closing the modal before the page arrives ignores that answer', async () =
   await visit(item)
 
   // Closing loads the page itself.
-  current.redirect()
+  current.leave()
   await settle()
   await release()
 
@@ -514,7 +514,7 @@ test('a filter that the modal sets before the page arrives stays', async () => {
   assert.equal(tab.url, item)
 
   await release()
-  current.redirect()
+  current.leave()
   await settle()
   await release()
 
@@ -688,5 +688,5 @@ test('a modal that is opened directly only loads the page behind it once', async
 
   assert.equal(shows(), '<p>items v2</p><dialog>/items/1</dialog>')
   assert.deepEqual(requested(), ['/items'])
-  assert.equal(tab.state.page.props._modal.refreshBackdrop, undefined)
+  assert.equal(tab.state.page.props._modal.refreshPage, undefined)
 })
