@@ -6,7 +6,7 @@ import { createApp } from './testing/renderer.js'
 // Its own app, since the app of the other tests has a resolve option for modals.
 const { createInertiaApp, router } = await import('@inertiajs/vue3')
 const { h, nextTick } = await import('vue')
-const { Modal, modal } = await import('./vue/index.js')
+const { modal } = await import('./vue/index.js')
 
 const resolved = []
 const mounted = []
@@ -51,7 +51,7 @@ test('modals load with the resolve callback of the Inertia app', async () => {
       return load(themes[page.props.theme][name])
     },
     setup({ App, props, plugin }) {
-      createApp({ render: () => [h(App, props), h(Modal)] })
+      createApp({ render: () => h(App, props) })
         .use(plugin)
         .use(modal)
         .mount({})

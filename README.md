@@ -8,7 +8,7 @@
 Inertia Modal is a Laravel package that lets you implement backend-driven modal dialogs for Inertia apps. A modal feels like a part of the page it opens over, while it has its own route and URL: you can link to it, share it and open it directly.
 
 > [!NOTE]
-> This package supports Laravel 11+, PHP 8.2+ and Inertia v3, with Vue 3 or React 19. Import from `inertia-modal/vue` or `inertia-modal/react`. The examples use Vue; see [React](#react) for what differs.
+> This package supports Laravel 11+, PHP 8.2+ and Inertia v3, with Vue 3 or React 19. React needs Inertia 3.12 or newer. Import from `inertia-modal/vue` or `inertia-modal/react`. The examples use Vue; see [React](#react) for what differs.
 
 Upgrading from v3? Version 4 changes how modals open and close, so please read the [breaking changes](CHANGELOG.md) first.
 
@@ -94,30 +94,14 @@ createInertiaApp({
 
 Modals load like the pages of your app. To load them in another way, pass a `resolve` callback, such as `app.use(modal, { resolve: (name) => ... })`.
 
-Put the `Modal` component somewhere in your layout. This is where modals are rendered:
-
-```vue
-<script setup>
-import { Modal } from 'inertia-modal/vue'
-</script>
-
-<template>
-  <div>
-    <!-- layout -->
-    <Modal />
-  </div>
-</template>
-```
-
-> [!NOTE]
-> Ensure that the layout is [persistent](https://inertiajs.com/layouts#persistent-layouts) throughout the entire application. If you have multiple layouts, use nested layouts with a base layout that renders the modal.
+If you use server-side rendering, add the plugin in `ssr.js` as well. Without it, the HTML of the server doesn't match what the browser renders, so Vue renders the whole page again.
 
 > [!NOTE]
 > `inertia-modal` is the same as `inertia-modal/vue`, so apps that import from it keep working.
 
 ### React
 
-Set up modals with `setupModal()` in the `setup` callback, with the first page:
+Pass the element of Inertia's `App` through `setupModal()`:
 
 ```jsx
 import { createInertiaApp } from '@inertiajs/react'
@@ -128,44 +112,25 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers'
 createInertiaApp({
   resolve: (name) => resolvePageComponent(`./Pages/${name}.jsx`, import.meta.glob('./Pages/**/*.jsx')),
   setup({ el, App, props }) {
-    setupModal({ page: props.initialPage })
-    createRoot(el).render(<App {...props} />)
+    createRoot(el).render(setupModal(<App {...props} />))
   },
 })
 ```
 
-If your app has no `setup` callback, use `withApp` instead (Inertia 3.3 or newer, since older versions don't pass the page to it):
+If your app has no `setup` callback, use `withApp` instead. When it renders more, pass only `app`:
 
 ```jsx
 createInertiaApp({
   // ...
-  withApp(app, { page }) {
-    setupModal({ page })
-
-    return app
+  withApp(app) {
+    return <TooltipProvider>{setupModal(app)}</TooltipProvider>
   },
 })
 ```
 
-As with Vue, `setupModal()` also accepts a `resolve` callback, to load modals in another way than pages.
+If you use server-side rendering, do the same in `ssr.jsx`, so that the server and the browser render the same.
 
-Put `<Modal />` in a persistent layout, as with Vue. Modals render inside Inertia's app there, where `usePage()` and Inertia's components work:
-
-```jsx
-import { Modal } from 'inertia-modal/react'
-
-export default function Layout({ children }) {
-  return (
-    <main>
-      {children}
-      <Modal />
-    </main>
-  )
-}
-
-// in a page
-Index.layout = (page) => <Layout>{page}</Layout>
-```
+As with Vue, `setupModal()` also accepts a `resolve` callback, to load modals in another way than pages, such as `setupModal(<App {...props} />, { resolve: (name) => ... })`.
 
 `useModal()` returns `show` and `props` as plain values instead of refs:
 
@@ -185,6 +150,51 @@ export default function ModalDialog({ children }) {
   )
 }
 ```
+
+### Providers from your layout
+
+Modals render after the page, outside its layout. So they don't get what the layout provides, such as the settings of a component library. Move those providers into a component of their own, use that in the layout, and pass it as the `wrapper` of the modals.
+
+In Vue, the component has a default slot:
+
+```vue
+<!-- Components/Providers.vue -->
+<script setup>
+import { ConfigProvider, TooltipProvider } from 'reka-ui'
+</script>
+
+<template>
+  <ConfigProvider dir="rtl" locale="he">
+    <TooltipProvider>
+      <slot />
+    </TooltipProvider>
+  </ConfigProvider>
+</template>
+```
+
+```javascript
+app.use(modal, { wrapper: Providers })
+```
+
+In React, it gets the modals as `children`:
+
+```jsx
+import { Direction, Tooltip } from 'radix-ui'
+
+export default function Providers({ children }) {
+  return (
+    <Direction.Provider dir="rtl">
+      <Tooltip.Provider>{children}</Tooltip.Provider>
+    </Direction.Provider>
+  )
+}
+```
+
+```jsx
+setupModal(<App {...props} />, { wrapper: Providers })
+```
+
+The wrapper renders around a modal for as long as that is mounted. A modal stays mounted until it calls `redirect()`, also when the user goes to another page, so that it can animate out there as well. Keep a toaster in the layout, since a second one in the wrapper shows every message twice. Providers that you put around Inertia's `App` itself reach modals without a wrapper.
 
 ## Usage
 

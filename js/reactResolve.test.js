@@ -6,10 +6,10 @@ import { origin, server } from './testing/browser.js'
 // Its own app, since the app of the other tests has a resolve option for modals. Inertia
 // looks for a browser while it loads, so it comes after the fake one. React renders into a
 // document of its own.
-const { createInertiaApp, router } = await import('@inertiajs/react')
+const { App, createInertiaApp, router } = await import('@inertiajs/react')
 const { createElement: h } = await import('react')
 const { createRoot } = await import('react-dom/client')
-const { Modal, setupModal, useModal } = await import('./react/index.js')
+const { setupModal, useModal } = await import('./react/index.js')
 
 const container = new Window().document.createElement('div')
 const root = createRoot(container)
@@ -18,8 +18,6 @@ const resolved = []
 
 const themed = (theme) => {
   const Index = () => h('p', null, theme)
-  Index.layout = (page) => h('main', null, page, h(Modal))
-
   const Show = ({ title }) => useModal().show ? h('dialog', null, `${title}, ${theme}`) : null
 
   return { 'Items/Index': Index, 'Items/Show': Show }
@@ -32,9 +30,7 @@ const load = (component) => new Promise((resolve) => setTimeout(() => resolve(co
 
 /** Wait until the page and the modal are on the screen, as React and Inertia work in the background. */
 const shows = async (html) => {
-  const wanted = `<main>${html}</main>`
-
-  for (let tries = 0; container.innerHTML !== wanted; tries++) {
+  for (let tries = 0; container.innerHTML !== html; tries++) {
     assert.ok(tries < 200, `Timed out with ${container.innerHTML}`)
     await new Promise((resolve) => setTimeout(resolve, 5))
   }
@@ -66,8 +62,7 @@ test('modals load with the resolve callback of the Inertia app', async () => {
       return load(themes[page.props.theme][name])
     },
     setup({ App, props }) {
-      setupModal({ page: props.initialPage })
-      root.render(h(App, props))
+      root.render(setupModal(h(App, props)))
     },
   })
 
@@ -114,7 +109,7 @@ test('an app can choose the component of a modal by the page', async () => {
   await shows('<p>dark</p><dialog>3, dark</dialog>')
   stopListening()
 
-  assert.equal(html, '<main><p>dark</p><dialog>3, dark</dialog></main>')
+  assert.equal(html, '<p>dark</p><dialog>3, dark</dialog>')
 
   theme = 'light'
 
@@ -126,5 +121,5 @@ test('an app can choose the component of a modal by the page', async () => {
 })
 
 test('a resolve option has to be a function', () => {
-  assert.throws(() => setupModal({ resolve: 'Pages', page: {} }), /resolve option/)
+  assert.throws(() => setupModal(h(App, { initialPage: {} }), { resolve: 'Pages' }), /resolve option/)
 })

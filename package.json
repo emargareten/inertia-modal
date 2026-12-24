@@ -44,7 +44,7 @@
         "url": "https://github.com/emargareten/inertia-modal.git"
     },
     "peerDependencies": {
-        "@inertiajs/react": "^3.0.1",
+        "@inertiajs/react": "^3.12.0",
         "@inertiajs/vue3": "^3.0.1",
         "react": "^19.0.0",
         "vue": "^3.2.45"
@@ -64,7 +64,7 @@
         }
     },
     "devDependencies": {
-        "@inertiajs/react": "^3.0.1",
+        "@inertiajs/react": "^3.12.0",
         "@inertiajs/vue3": "^3.0.1",
         "happy-dom": "^21.0.4",
         "react": "^19.0.0",

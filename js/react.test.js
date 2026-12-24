@@ -6,9 +6,9 @@ import { origin, server, tab } from './testing/browser.js'
 // Runs the React adapter inside a real Inertia app. Inertia looks for a browser while it
 // loads, so it comes after the fake one. React renders into a document of its own.
 const { createInertiaApp, Deferred, router, usePage } = await import('@inertiajs/react')
-const { Activity, createElement: h, memo, Suspense, use, useEffect, useState, useSyncExternalStore } = await import('react')
+const { createElement: h, memo, Suspense, use, useEffect, useState, useSyncExternalStore } = await import('react')
 const { createRoot } = await import('react-dom/client')
-const { Modal, modalData, setupModal, useModal } = await import('./react/index.js')
+const { modalData, setupModal, useModal } = await import('./react/index.js')
 
 const list = `${origin}/items`
 const item = `${origin}/items/1`
@@ -108,8 +108,7 @@ server.respond = (request) => ({ [list]: listPage, [login]: loginPage })[request
 let modal
 
 // The instances of the modal components that React showed. One that React shows again as a
-// new instance lost its state. A count of effects can't tell, since Activity runs them again
-// when it shows the layout, and a count of renders can't either, since React may discard one.
+// new instance lost its state. A count of renders can't tell, since React may discard one.
 const shown = { Show: new Set(), Settings: new Set(), Stats: new Set() }
 let instances = 0
 
@@ -178,32 +177,14 @@ const Waiting = () => {
   return null
 }
 
-// Lets a test hide the layout with Activity, which keeps its state.
-let layoutHidden = false
-const visibility = new Set()
-
-const hideLayout = (hidden) => {
-  layoutHidden = hidden
-  visibility.forEach((listener) => listener())
-}
-
-// Persistent, like the layout that renders `<Modal>` in an app.
-const Layout = ({ children }) => {
-  const hidden = useSyncExternalStore((listener) => {
-    visibility.add(listener)
-
-    return () => visibility.delete(listener)
-  }, () => layoutHidden)
-
-  return h(Activity, { mode: hidden ? 'hidden' : 'visible' }, h('main', null, children, h(Modal), h(Waiting)))
-}
+const Layout = ({ children }) => h('main', null, children, h(Waiting))
 const Index = ({ items }) => h('p', null, items ? items.data.join() : 'Items')
 Index.layout = (page) => h(Layout, null, page)
 
-// Without `<Modal>`, like a login page with a layout of its own.
 // Doesn't render again with the page, only when what it uses changes.
 const ModalTitle = memo(() => h('span', { 'data-title': useModal().props?.title ?? 'none' }))
 
+// Without the layout of the other pages.
 const Login = ({ attempts }) => {
   const { show, props } = useModal()
 
@@ -250,8 +231,7 @@ await createInertiaApp({
   progress: false,
   resolve,
   setup({ App, props }) {
-    setupModal({ resolve, page: props.initialPage })
-    root.render(h(Suspense, { fallback: null }, h(App, props)))
+    root.render(h(Suspense, { fallback: null }, setupModal(h(App, props), { resolve })))
   },
 })
 
@@ -265,18 +245,29 @@ const until = async (condition) => {
 
 const dialog = () => container.querySelector('dialog')
 
+/** Remove the modal once it has left the screen, like a modal does after its transition. */
+const removeModal = async () => {
+  await until(() => dialog()?.getAttribute('data-show') === 'false')
+  modal.redirect()
+  await until(() => dialog() === null)
+}
+
 after(() => {
   root.unmount()
   router.flushAll()
 })
 
-test('a modal URL opened from a page without <Modal> keeps that page', async () => {
+test('a modal opens over the first page', async () => {
   await until(() => container.textContent === 'Login')
 
   router.visit(item)
-  await until(() => tab.url === item)
+  await until(() => dialog()?.getAttribute('data-show') === 'true')
 
-  assert.equal(container.textContent, 'Login')
+  assert.equal(container.querySelector('form').textContent, 'Login')
+  assert.equal(tab.url, item)
+
+  modal.redirect()
+  await until(() => dialog() === null && tab.url === login)
 })
 
 test('a modal opens over the page with its props', async () => {
@@ -345,14 +336,17 @@ test('a modal that replaces another one never renders the previous one with its 
   }
 })
 
-test('a modal opened from a page without <Modal> keeps that page, after a page with it', async () => {
+test('a modal opens over a page with another layout', async () => {
   router.visit(login)
   await until(() => container.textContent === 'Login')
 
   router.visit(other)
-  await until(() => tab.url === other)
+  await until(() => dialog()?.textContent === 'Item 2')
 
-  assert.equal(container.textContent, 'Login')
+  assert.equal(container.querySelector('form').textContent, 'Login')
+
+  modal.redirect()
+  await until(() => dialog() === null && tab.url === login)
 })
 
 test('a modal whose component fails to load leaves the page, and loads again the next time', async () => {
@@ -434,50 +428,42 @@ test('a modal that crashed loads again when the history brings it back', async (
   }
 })
 
-test('a page without <Modal> that comes back with validation errors keeps its props behind a modal', async (context) => {
+test('a page that comes back with validation errors keeps its props behind a modal', async () => {
   router.visit(login)
   await until(() => container.textContent === 'Login')
-
-  let reported = false
-  const stopListening = router.on('error', ({ detail }) => {
-    reported = Boolean(detail.page)
-  })
 
   loginAttempts = 2
   router.reload()
   await until(() => container.textContent === 'Login (2)')
-  stopListening()
-
-  if (!reported) {
-    loginAttempts = 0
-
-    return context.skip('Inertia reports the page of a response with validation errors from version 3.5')
-  }
-
-  router.visit(item)
-  await until(() => tab.url === item)
-
-  loginAttempts = 0
-
-  assert.equal(container.textContent, 'Login (2)')
-})
-
-test('a modal left for a page without <Modal> does not mount again with the next <Modal>', async () => {
-  router.visit(list)
-  await until(() => container.textContent === 'Items')
 
   router.visit(item)
   await until(() => dialog()?.textContent === 'Item 1')
 
+  loginAttempts = 0
+
+  assert.equal(container.querySelector('form').textContent, 'Login (2)')
+})
+
+test('a modal stays mounted while it leaves for a page with another layout', async () => {
+  router.visit(list)
+  await until(() => container.querySelector('p')?.textContent === 'Items')
+  await removeModal()
+
+  router.visit(item)
+  await until(() => dialog()?.getAttribute('data-show') === 'true')
+
   const instancesShown = shown.Show.size
 
   router.visit(login)
-  await until(() => container.textContent === 'Login')
+  await until(() => container.querySelector('form') !== null && dialog()?.getAttribute('data-show') === 'false')
+
+  assert.equal(dialog().textContent, 'Item 1')
+
+  await removeModal()
 
   router.visit(list)
-  await until(() => tab.url === list && container.querySelector('p') !== null)
+  await until(() => container.textContent === 'Items')
 
-  assert.equal(dialog()?.textContent, undefined)
   assert.equal(shown.Show.size, instancesShown)
 })
 
@@ -530,7 +516,7 @@ test('closing a modal while the page of the next one loads closes the modal on t
   }
 })
 
-test('a modal keeps its state while Suspense hides the layout for a moment', async () => {
+test('a modal keeps its state while Suspense hides the app for a moment', async () => {
   router.visit(item)
   await until(() => dialog()?.getAttribute('data-show') === 'true')
 
@@ -553,36 +539,16 @@ test('a modal keeps its state while Suspense hides the layout for a moment', asy
   await until(() => dialog() === null && tab.url === list)
 })
 
-test('a modal keeps its state while Activity hides the layout', async () => {
-  router.visit(item)
-  await until(() => dialog()?.getAttribute('data-show') === 'true')
-
-  const instancesShown = shown.Show.size
-
-  hideLayout(true)
-  await until(() => container.querySelector('main').style.display === 'none')
-
-  hideLayout(false)
-  await until(() => container.querySelector('main').style.display !== 'none')
-
-  assert.equal(dialog()?.textContent, 'Item 1')
-  assert.equal(shown.Show.size, instancesShown)
-
-  modal.redirect()
-  await until(() => dialog() === null && tab.url === list)
-})
-
-test('useModal() on a page without <Modal> shows no modal after leaving one', async () => {
+test('useModal() on the next page shows no modal after leaving one', async () => {
   router.visit(item)
   await until(() => dialog()?.getAttribute('data-show') === 'true')
 
   router.visit(login)
-  await until(() => container.textContent === 'Login')
-
-  assert.equal(container.querySelector('form').getAttribute('data-modal'), 'false:none')
+  await until(() => container.querySelector('form')?.getAttribute('data-modal') === 'false:none')
+  await removeModal()
 })
 
-test('useModal() follows the props of every page, also on a page without <Modal>', async () => {
+test('useModal() follows the props of every page', async () => {
   const title = () => container.querySelector('span').getAttribute('data-title')
 
   await until(() => container.textContent === 'Login')
@@ -591,6 +557,9 @@ test('useModal() follows the props of every page, also on a page without <Modal>
   await until(() => tab.url === other)
 
   assert.equal(title(), 'Item 2')
+
+  modal.redirect()
+  await until(() => dialog() === null && tab.url === login)
 })
 
 test('a list keeps all its pages when a modal over it closes', async () => {
