@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react'
 import { useSyncExternalStore } from 'react'
-import { isDirect, isServerRendered } from '../core/directOpen.js'
+import { isDirect, isServerRendered } from '../core/backdropLoader.js'
 import { createModalController } from '../core/modalController.js'
 import { currentPage } from './page.js'
 

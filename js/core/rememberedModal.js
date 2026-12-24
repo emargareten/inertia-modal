@@ -1,12 +1,22 @@
 import { backdropURL } from './backdrop.js'
 import { REDIRECT_HEADER, STACK_HEADER } from './modalHeaders.js'
 import { readStored, store } from './storage.js'
-import { isSameURL, onThisOrigin } from './url.js'
+import { isSamePath, isSameURL, onThisOrigin } from './url.js'
 
 const STORAGE_KEY = 'inertia-modal-open'
 const NEXT_STORAGE_KEY = 'inertia-modal-next'
 
 const isAtURL = (remembered) => Boolean(remembered) && isSameURL(remembered.url, window.location.href)
+
+/**
+ * What is behind the modal on the screen, or about to show there with `forceBase()`.
+ */
+const behind = (page) => {
+  const { refresh, openedOver } = page.props.modal ?? {}
+  const url = refresh?.url ?? backdropURL(page)
+
+  return { backdropURL: url, openedOver: refresh?.url ?? openedOver ?? url }
+}
 
 /**
  * Remember where the modal on the screen closes to and what is behind it, for when the browser
@@ -27,8 +37,7 @@ export const rememberModal = (page) => {
   store(STORAGE_KEY, {
     url: window.location.href,
     redirects: [modal.redirectURL, ...modal.redirectStack ?? []],
-    backdropURL: backdropURL(page),
-    openedOver: modal.openedOver ?? backdropURL(page),
+    ...behind(page),
   })
 }
 
@@ -54,8 +63,9 @@ export const rememberNextModal = (page, location, headers) => {
     store(NEXT_STORAGE_KEY, {
       url,
       redirects: beneath,
-      backdropURL: backdropURL(page),
-      openedOver: page.props.modal?.openedOver ?? backdropURL(page),
+      ...behind(page),
+      // Otherwise the modal on the screen loads again.
+      isOther: !page.props.modal || !isSameURL(url, page.url),
     })
   }
 }
@@ -80,7 +90,12 @@ export const restoreModal = (page) => {
     return
   }
 
-  const { redirects: [redirectURL, ...redirectStack], backdropURL, openedOver } = remembered
+  const { redirects: [redirectURL, ...redirectStack], backdropURL, openedOver, isOther } = remembered
+
+  // This modal always shows its base page, while it did not open yet, or that page failed.
+  if (modal.forceBase && modal.refreshBackdrop && (isOther || !isSamePath(backdropURL, modal.redirectURL))) {
+    return
+  }
 
   page.props.modal = {
     ...modal,

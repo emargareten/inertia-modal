@@ -1,7 +1,8 @@
 import { leftOutBy } from './backdrop.js'
 import { BACKDROP_HEADER, REDIRECT_HEADER } from './modalHeaders.js'
 import { rememberNextModal } from './rememberedModal.js'
-import { onThisOrigin } from './url.js'
+import { readLazily } from './response.js'
+import { isSamePath, onThisOrigin } from './url.js'
 
 const LOCATION_HEADER = 'x-inertia-location'
 
@@ -26,6 +27,21 @@ export const takePartOfPage = (page) => {
 }
 
 /**
+ * When the assets of the app changed, the server asks to load the URL of the request in full. Have
+ * the browser load the modal instead, since only the request went to the page behind it.
+ */
+export const stayAtModal = (response, url) => {
+  const { headers } = response
+  const location = headers[LOCATION_HEADER]
+
+  if (location && isSamePath(location, url)) {
+    headers[LOCATION_HEADER] = window.location.href
+  }
+
+  return response
+}
+
+/**
  * Have the requests for props of the page behind a modal go to the URL of that page. They hold
  * it in a header, with anything else to know about the request, which does not leave the browser.
  *
@@ -36,26 +52,32 @@ export const takePartOfPage = (page) => {
 export const sendToPages = ({ http, page: currentPage }) => {
   const client = http.getClient()
 
-  const receive = (response, part) => {
+  const read = (data, part) => {
     const page = currentPage()
-    const { data, headers } = response
-    const location = headers[LOCATION_HEADER]
     const loadedFrom = leftOutBy(data?.props?.modal)
 
-    // The assets of the app changed, so the server asks to load the URL of the request in full.
-    if (location && new URL(location, window.location.href).pathname === new URL(part.url, window.location.href).pathname) {
-      headers[LOCATION_HEADER] = window.location.href
-    }
-
     // The server may redirect to another page, such as for logging in.
-    if (loadedFrom !== undefined && data.component === page.component) {
-      // Inertia keeps the modal on the screen, like any prop that a response leaves out.
-      delete data.props.modal
-
-      Object.assign(data, { url: page.url, [PART_OF_PAGE]: { ...part, loadedFrom } })
+    if (loadedFrom === undefined || data.component !== page.component) {
+      return data
     }
 
-    return response
+    // The page of the base URL took the place of the one that this is for, such as with another
+    // filter. Inertia keeps the props that a response leaves out.
+    if (page.props.modal && page.props.modal.openedOver !== part.openedOver) {
+      return { component: data.component, props: {}, url: page.url, version: data.version }
+    }
+
+    // Inertia keeps the modal on the screen, like any prop that a response leaves out.
+    delete data.props.modal
+
+    return Object.assign(data, { url: page.url, [PART_OF_PAGE]: { ...part, loadedFrom } })
+  }
+
+  const receive = (response, part) => {
+    const { data } = response
+
+    // The page may still change until it is the turn of this response.
+    return stayAtModal(readLazily(response, () => read(data, part)), part.url)
   }
 
   const request = async (config) => {

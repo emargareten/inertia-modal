@@ -53,6 +53,18 @@ test('a modal keeps what is behind it when the browser loads it again', () => {
     redirectURL: url('/projects'), redirectStack: undefined, backdropURL: '/items?filter=done', openedOver: '/items',
   })
 
+  // Together with `refreshBackdrop()`, it also shows its base page, which may not have arrived yet.
+  const forced = { ...fresh, forceBase: true, refreshBackdrop: true }
+
+  assert.deepEqual(load('/tasks/5', forced), unknown)
+  assert.equal(load('/tasks/5', { ...forced, redirectURL: url('/items') }).backdropURL, '/items?filter=done')
+  assert.deepEqual(load('/tasks/5', { ...fresh, refreshBackdrop: true }), remembered)
+
+  // The page behind it is about to make way for the base page.
+  open({ ...task, props: { modal: { ...task.props.modal, refresh: { key: 'task', url: url('/items?filter=new') } } } })
+  assert.equal(load('/tasks/5', { ...forced, redirectURL: url('/items?filter=new') }).backdropURL, url('/items?filter=new'))
+  open(task)
+
   // Now a page without a modal, or one from the history, which has these itself.
   assert.equal(load('/tasks/5', null).redirectURL, undefined)
   assert.equal(load('/tasks/5', { ...fresh, backdropURL: '/people' }).backdropURL, '/people')
@@ -86,6 +98,19 @@ test('a modal that is about to load in full closes to where the request says', (
   // Leads to the page, or to another site.
   assert.deepEqual(next(url('/items'), ['/items']), unknown)
   assert.deepEqual(next('https://login.test/items/1', ['/items']), unknown)
+})
+
+test('a modal that is about to load in full gets its own base page with `refreshBackdrop()` and `forceBase()`', () => {
+  const next = (page) => {
+    rememberNextModal(page, url('/tasks/5'), { 'X-Inertia-Modal-Redirect': url('/items') })
+
+    return load('/tasks/5', { ...fresh, redirectURL: url('/items?filter=new'), forceBase: true, refreshBackdrop: true }).backdropURL
+  }
+
+  assert.equal(next({ url: '/items?filter=old', props: {} }), undefined)
+
+  // This one was already open, so the page behind it may have been filtered since.
+  assert.equal(next(task), '/items?filter=done')
 })
 
 test('the modal on the screen is still remembered when another URL turns out to be a download', () => {

@@ -22,7 +22,7 @@ const keepsCurrentPage = (page, current) => {
  * Inertia carries the remembered state over whenever `preserveState` is set, before it asks
  * the function for the answer. Forget that state when the page starts from scratch after all.
  */
-const preserveStateWhen = (condition) => (page) => {
+export const preserveStateWhen = (condition) => (page) => {
   const preserve = condition(page)
 
   if (!preserve) {

@@ -84,22 +84,23 @@ const isModalPath = (path) => typeof path === 'string' && (path === 'modal' || p
  * Metadata is a list of prop paths, or an object with such lists or with details
  * about a prop. The path of the prop is then the key or the `prop` of the details.
  */
-const withoutModalPaths = (metadata) => {
+const filterMetadata = (metadata, belongs) => {
   if (!metadata) {
     return metadata
   }
 
   if (Array.isArray(metadata)) {
-    return metadata.filter((path) => !isModalPath(path))
+    return metadata.filter(belongs)
   }
 
   return Object.fromEntries(
     Object.entries(metadata)
-      .filter(([key, value]) => !isModalPath(key) && !isModalPath(value.prop))
-      .map(([key, value]) => [key, Array.isArray(value) ? withoutModalPaths(value) : value])
-      .filter(([, value]) => value.length !== 0),
+      .map(([key, value]) => [key, Array.isArray(value) ? value.filter(belongs) : value])
+      .filter(([key, value]) => Array.isArray(value) ? value.length > 0 : belongs(value.prop ?? key)),
   )
 };
+
+const withoutModalPaths = (metadata) => filterMetadata(metadata, (path) => !isModalPath(path));
 
 const mergeMetadata = (current, incoming) => {
   if (!current || !incoming) {
@@ -216,6 +217,23 @@ const moveBackdrop = (page, url) => ({
 });
 
 /**
+ * What to load the page behind the modal from again, now that the response of a modal arrived:
+ *
+ * - `key`: tells this refresh apart from one that another modal asked for before.
+ * - `url`: the base URL of a modal with `forceBase()`, when that is another page than the one on
+ *   the screen.
+ * - `shared`: the names of the props that came with the modal, which may have data that was
+ *   flashed to the session for only that response.
+ */
+const refreshFor = (page, { modal, ...shared }) => {
+  const refresh = modal?.refreshBackdrop
+    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.redirectURL, backdropURL(page)) ? modal.redirectURL : undefined }
+    : page.props.modal?.refresh;
+
+  return refresh && { ...refresh, shared: [...new Set([...refresh.shared ?? [], ...Object.keys(shared)])] }
+};
+
+/**
  * Turn the response of a modal into the page on the screen with the modal over it.
  * Changes and returns the response.
  */
@@ -223,6 +241,7 @@ const applyBackdrop = (currentPage, response) => {
   const { modal } = response.props;
   const currentModal = currentPage.props.modal;
   const opensOtherModal = isOtherModal(currentModal, modal);
+  const refresh = refreshFor(currentPage, response.props);
 
   // The props of another modal replace those of the current one.
   if (opensOtherModal) {
@@ -232,16 +251,22 @@ const applyBackdrop = (currentPage, response) => {
   }
 
   if (modal || currentModal) {
+    const { refreshBackdrop, ...shown } = modal ?? currentModal;
+
     response.props.modal = {
-      ...(modal ?? currentModal),
+      ...shown,
+      ...(refresh && { refresh }),
       backdropURL: backdropURL(currentPage),
       openedOver: currentModal?.openedOver ?? backdropURL(currentPage),
     };
   }
 
   // The page behind the modal still has to arrive, and shows the flash data once it is there.
-  if (currentModal?.direct) {
-    Object.assign(response.props.modal, { direct: true, flash: { ...currentModal.flash, ...response.flash } });
+  if (currentModal?.direct || refresh?.url) {
+    Object.assign(response.props.modal, {
+      ...(currentModal?.direct && { direct: true }),
+      flash: { ...currentModal?.flash, ...response.flash },
+    });
     response.flash = {};
   }
 
@@ -360,12 +385,33 @@ const addChanges = (value, shared, before) => {
 };
 
 /**
+ * The page on the screen without the page behind its modal, which loads again, as if the modal
+ * was opened directly. What came with the modal stays, such as shared props with flashed data.
+ */
+const withoutBackdrop = (page) => {
+  const { modal } = page.props;
+  const { url, shared } = modal.refresh;
+  const belongs = (path) => isModalPath(path) || shared.includes(path.split('.')[0]);
+  const metadata = [...PAGE_METADATA, 'initialDeferredProps'].map((key) => [key, filterMetadata(page[key], belongs)]);
+
+  return {
+    ...page,
+    ...Object.fromEntries(metadata),
+    props: {
+      ...Object.fromEntries(Object.entries(page.props).filter(([name]) => shared.includes(name))),
+      // Flash data on the screen stays there when the same page loads again.
+      modal: url ? modal : { ...modal, flash: page.flash },
+    },
+  }
+};
+
+/**
  * Add the page behind the modal to a page that only has the modal, which was opened directly.
  * Changes and returns the response with the page, which was loaded from the URL. The props are
  * the ones that were on the screen when it was requested.
  */
 const addPage$1 = (page, response, loadedFrom, propsBefore) => {
-  const { direct, flash, ...modal } = page.props.modal;
+  const { direct, refresh, refreshBackdrop, flash, ...modal } = page.props.modal;
 
   // Anything but the shared props is something that the app changed while there was no page yet,
   // such as with `router.replaceProp()`.
@@ -380,6 +426,7 @@ const addPage$1 = (page, response, loadedFrom, propsBefore) => {
     modal: {
       openedOver: backdropURL(page),
       ...modal,
+      ...(refresh?.url && { openedOver: refresh.url }),
       backdropURL: keepFragment(response.url, loadedFrom),
       openedAs: page.component,
     },
@@ -534,6 +581,16 @@ const NEXT_STORAGE_KEY = 'inertia-modal-next';
 const isAtURL = (remembered) => Boolean(remembered) && isSameURL(remembered.url, window.location.href);
 
 /**
+ * What is behind the modal on the screen, or about to show there with `forceBase()`.
+ */
+const behind = (page) => {
+  const { refresh, openedOver } = page.props.modal ?? {};
+  const url = refresh?.url ?? backdropURL(page);
+
+  return { backdropURL: url, openedOver: refresh?.url ?? openedOver ?? url }
+};
+
+/**
  * Remember where the modal on the screen closes to and what is behind it, for when the browser
  * loads its URL again, such as with a refresh. The server then only knows its base URL.
  */
@@ -552,8 +609,7 @@ const rememberModal = (page) => {
   store(STORAGE_KEY$2, {
     url: window.location.href,
     redirects: [modal.redirectURL, ...modal.redirectStack ?? []],
-    backdropURL: backdropURL(page),
-    openedOver: modal.openedOver ?? backdropURL(page),
+    ...behind(page),
   });
 };
 
@@ -579,8 +635,9 @@ const rememberNextModal = (page, location, headers) => {
     store(NEXT_STORAGE_KEY, {
       url,
       redirects: beneath,
-      backdropURL: backdropURL(page),
-      openedOver: page.props.modal?.openedOver ?? backdropURL(page),
+      ...behind(page),
+      // Otherwise the modal on the screen loads again.
+      isOther: !page.props.modal || !isSameURL(url, page.url),
     });
   }
 };
@@ -605,7 +662,12 @@ const restoreModal = (page) => {
     return
   }
 
-  const { redirects: [redirectURL, ...redirectStack], backdropURL, openedOver } = remembered;
+  const { redirects: [redirectURL, ...redirectStack], backdropURL, openedOver, isOther } = remembered;
+
+  // This modal always shows its base page, while it did not open yet, or that page failed.
+  if (modal.forceBase && modal.refreshBackdrop && (isOther || !isSamePath(backdropURL, modal.redirectURL))) {
+    return
+  }
 
   page.props.modal = {
     ...modal,
@@ -646,314 +708,6 @@ const readLazily = (response, read) => {
   return define({ get: () => set(read()).data, set })
 };
 
-// Otherwise modals that lead to each other as the page behind them would keep loading.
-const MAX_MODALS = 10;
-const MAX_REDIRECTS = 10;
-
-const STORAGE_KEY$1 = 'inertia-modal-reloaded';
-
-/**
- * Whether the page only has a modal, which was opened directly, such as by a refresh or a
- * shared link. Its component is the one of the modal then, which should not show as a page.
- */
-const isDirect = (page) => Boolean(page?.props?.modal?.direct);
-
-/**
- * Whether the browser started with HTML from server-side rendering.
- */
-const isServerRendered = () => Boolean(document.querySelector('[data-server-rendered]'));
-
-const isPage = ({ status, headers }) => status < 400 && 'x-inertia' in headers;
-
-/**
- * Load a page from the URL. The browser follows a redirect by itself, but does not tell the
- * fragment of the URL that it leads to, so Laravel leaves a redirect to one to the client.
- */
-const follow = async (url, send, redirects = 0) => {
-  const response = await send(url);
-  const location = response.headers['x-inertia-redirect'];
-  const next = location && new URL(location, onThisOrigin(url));
-  const canFollow = next && redirects < MAX_REDIRECTS && next.host === window.location.host;
-
-  return canFollow ? follow(next.href, send, redirects + 1) : { response, loadedFrom: url }
-};
-
-/**
- * Whether to load the modal again, since the server got new assets after it rendered that. Only
- * once, or a cache that still has the old modal would have the browser reload it forever.
- */
-const needsNewAssets = ({ status, headers }, page) => {
-  const version = headers['x-inertia-version'];
-
-  if (status !== 409 || !version || version === page.version) {
-    return false
-  }
-
-  const reloaded = `${version} ${page.url}`;
-
-  // Without storage, there is no telling whether it was reloaded.
-  return readStored(STORAGE_KEY$1) !== reloaded && store(STORAGE_KEY$1, reloaded)
-};
-
-/**
- * Add the modal that turned out to be behind the modal on the screen. Closing leads to it
- * first, and then to the page behind it.
- */
-const addModal = ({ deferredProps, ...page }, { redirectURL, flash }) => {
-  const { modal } = page.props;
-  const redirectStack = [...modal.redirectStack ?? [], redirectURL];
-
-  return {
-    ...page,
-    props: {
-      ...page.props,
-      modal: { ...modal, redirectStack, backdropURL: redirectURL, openedOver: redirectURL, flash: { ...modal.flash, ...flash } },
-    },
-  }
-};
-
-const isLoop = ({ url, props: { modal } }, { redirectURL }) => {
-  const urls = [url, modal.redirectURL, ...modal.redirectStack ?? []];
-
-  return urls.length > MAX_MODALS || urls.some((other) => isSameURL(other, redirectURL))
-};
-
-/**
- * The scroll positions that Inertia keeps in the history entry of the page.
- */
-const scrollPositions = () => {
-  const { documentScrollPosition, scrollRegions = [] } = window.history.state ?? {};
-
-  return { documentScrollPosition, scrollRegions }
-};
-
-const scrollBackTo = ({ documentScrollPosition, scrollRegions }) => window.requestAnimationFrame(() => {
-  if (documentScrollPosition) {
-    window.scrollTo(documentScrollPosition.left, documentScrollPosition.top);
-  }
-
-  document.querySelectorAll('[scroll-region]').forEach((region, index) => {
-    if (scrollRegions[index]) {
-      region.scrollTo(scrollRegions[index].left, scrollRegions[index].top);
-    }
-  });
-});
-
-/**
- * Loads the page behind a modal that was opened directly, whenever a page that only has such a
- * modal is on the screen. The modal stays open as it is when the page behind it arrives.
- */
-const createDirectOpen = ({ router, page: currentPage, onModalChange }) => {
-  let loading;
-
-  // The modal whose page did not load, and the URL of that page, which the browser goes to.
-  let failed = {};
-
-  // Inertia already restores these after a refresh or going back, while there is nothing to
-  // scroll yet, and forgets the ones of the scroll regions with the next visit.
-  let positions = scrollPositions();
-
-  // When the user comes back from another site, Inertia replaces the first page by the one in
-  // the history, which may have the page behind the modal, and then reports it.
-  let isFirstPage = true;
-
-  /**
-   * Whether the browser is leaving the modal on the screen for a page that failed to load. The
-   * modal may still change until then, such as by its deferred props.
-   */
-  const isLeaving = () => isDirect(currentPage()) && failed.key === currentPage().props.modal.key
-    && failed.url === backdropURL(currentPage());
-
-  const isWaitingFor = (url) => isDirect(currentPage()) && backdropURL(currentPage()) === url;
-
-  /**
-   * Turn the answer into the page to show, based on the page that is on the screen by then.
-   */
-  const receive = (request, answer, loadedFrom) => {
-    const page = currentPage();
-
-    // Inertia ignores a late answer for the component that was on the screen before.
-    if (!isWaitingFor(request.url)) {
-      return { ...answer, component: request.component }
-    }
-
-    if (!isDirect(answer)) {
-      request.arrivedComponent = answer.component;
-
-      // Inertia only keeps what the modal remembers, such as a form, for the same component.
-      return { ...addPage$1(page, answer, loadedFrom, request.props), component: page.component }
-    }
-
-    if (isLoop(page, answer.props.modal)) {
-      console.error(`The modal at ${page.url} has no page behind it, since the base URLs lead back to the same modals.`);
-
-      return { ...page, deferredProps: undefined }
-    }
-
-    return addModal(page, answer.props.modal)
-  };
-
-  const finish = (request) => {
-    loading = loading === request ? undefined : loading;
-  };
-
-  const load = (url) => {
-    const { component, props } = currentPage();
-    const request = { url, component, props };
-
-    // Only the request goes to the page. For Inertia, this visit stays at the URL of the modal,
-    // so it keeps the history entry, and is cancelled when the user leaves the modal.
-    router.visit(window.location.href, {
-      async: true,
-      replace: true,
-      preserveScroll: true,
-      preserveState: true,
-      headers: {
-        [BACKDROP_HEADER]: {
-          url,
-          headers: { [DIRECT_HEADER]: 'true' },
-          load: async (send) => {
-            const { response, loadedFrom } = await follow(url, send);
-
-            if (isPage(response)) {
-              const { data } = response;
-
-              return readLazily(response, () => receive(request, parse(data), loadedFrom))
-            }
-
-            // Such as an error, or a page without Inertia. Load it in full, so that the user sees
-            // the same as without the modal. This has no answer for Inertia, since the browser
-            // leaves the page.
-            if (isWaitingFor(url)) {
-              failed = { url, key: currentPage().props.modal.key };
-
-              if (needsNewAssets(response, currentPage())) {
-                window.location.reload();
-              } else {
-                // Or the modal would lead here again the next time.
-                forgetModal();
-                window.location.replace(onThisOrigin(url));
-              }
-            }
-
-            finish(request);
-
-            return new Promise(() => {})
-          },
-        },
-      },
-      onCancelToken: ({ cancel }) => {
-        request.cancel = cancel;
-      },
-      onStart: () => {
-        loading = request;
-      },
-      onBeforeUpdate: (nextPage) => {
-        nextPage.component = request.arrivedComponent ?? nextPage.component;
-        finish(request);
-      },
-      onFinish: () => {
-        finish(request);
-
-        if (request.arrivedComponent) {
-          scrollBackTo(positions);
-        }
-      },
-    });
-  };
-
-  const update = () => {
-    if (isFirstPage || isLeaving()) {
-      return
-    }
-
-    const url = isDirect(currentPage()) ? backdropURL(currentPage()) : undefined;
-
-    if (loading && loading.url !== url) {
-      loading.cancel();
-      finish(loading);
-    }
-
-    if (url && !loading) {
-      load(url);
-    }
-  };
-
-  // Let Inertia finish showing the page first.
-  const updateSoon = () => queueMicrotask(update);
-
-  router.on('navigate', () => {
-    positions = isFirstPage ? positions : scrollPositions();
-    isFirstPage = false;
-    updateSoon();
-  });
-  router.on('clientVisit', updateSoon);
-  onModalChange(updateSoon);
-
-  return {
-    isLeaving,
-
-    /**
-     * Whether the visit loads the page behind the modal.
-     */
-    isLoading: (visit) => Boolean(visit.headers[BACKDROP_HEADER]?.load),
-  }
-};
-
-let resolver;
-
-// The modal that loaded last.
-let latest;
-
-/**
- * Set the callback that loads the component of a modal by its name, or else the fallback,
- * which also gets the page of the modal when that page isn't on the screen yet.
- */
-const setResolver = (callback, fallback) => {
-  if (typeof (callback ?? fallback) !== 'function') {
-    throw new Error('The resolve option of Inertia Modal has to be a function.')
-  }
-
-  resolver = callback ? (name) => callback(name) : fallback;
-};
-
-const resolveComponent = async (name, page) => {
-  if (!resolver) {
-    throw new Error('Set up Inertia Modal first, with the `modal` plugin in Vue or `setupModal()` in React.')
-  }
-
-  const module = await resolver(name, page);
-
-  return module.default || module
-};
-
-/**
- * Load the component of a modal. Every modal loads it again, since an app may choose it by
- * the page. The first call starts, and later ones for the same modal give the same result:
- * a `promise` of the component, and the `component` itself once it is there. A modal that
- * failed to load starts over, so one that failed before it rendered gets another try.
- */
-const loadModal = ({ key, component: name }, page) => {
-  if (!latest || latest.key !== key || latest.name !== name) {
-    const loading = { key, name, promise: resolveComponent(name, page) };
-
-    loading.promise.then(
-      (component) => {
-        loading.component = component;
-      },
-      () => {
-        if (latest === loading) {
-          latest = undefined;
-        }
-      },
-    );
-
-    latest = loading;
-  }
-
-  return latest
-};
-
 const LOCATION_HEADER = 'x-inertia-location';
 
 const PART_OF_PAGE = Symbol('part of page');
@@ -977,6 +731,21 @@ const takePartOfPage = (page) => {
 };
 
 /**
+ * When the assets of the app changed, the server asks to load the URL of the request in full. Have
+ * the browser load the modal instead, since only the request went to the page behind it.
+ */
+const stayAtModal = (response, url) => {
+  const { headers } = response;
+  const location = headers[LOCATION_HEADER];
+
+  if (location && isSamePath(location, url)) {
+    headers[LOCATION_HEADER] = window.location.href;
+  }
+
+  return response
+};
+
+/**
  * Have the requests for props of the page behind a modal go to the URL of that page. They hold
  * it in a header, with anything else to know about the request, which does not leave the browser.
  *
@@ -987,26 +756,32 @@ const takePartOfPage = (page) => {
 const sendToPages = ({ http, page: currentPage }) => {
   const client = http.getClient();
 
-  const receive = (response, part) => {
+  const read = (data, part) => {
     const page = currentPage();
-    const { data, headers } = response;
-    const location = headers[LOCATION_HEADER];
     const loadedFrom = leftOutBy(data?.props?.modal);
 
-    // The assets of the app changed, so the server asks to load the URL of the request in full.
-    if (location && new URL(location, window.location.href).pathname === new URL(part.url, window.location.href).pathname) {
-      headers[LOCATION_HEADER] = window.location.href;
-    }
-
     // The server may redirect to another page, such as for logging in.
-    if (loadedFrom !== undefined && data.component === page.component) {
-      // Inertia keeps the modal on the screen, like any prop that a response leaves out.
-      delete data.props.modal;
-
-      Object.assign(data, { url: page.url, [PART_OF_PAGE]: { ...part, loadedFrom } });
+    if (loadedFrom === undefined || data.component !== page.component) {
+      return data
     }
 
-    return response
+    // The page of the base URL took the place of the one that this is for, such as with another
+    // filter. Inertia keeps the props that a response leaves out.
+    if (page.props.modal && page.props.modal.openedOver !== part.openedOver) {
+      return { component: data.component, props: {}, url: page.url, version: data.version }
+    }
+
+    // Inertia keeps the modal on the screen, like any prop that a response leaves out.
+    delete data.props.modal;
+
+    return Object.assign(data, { url: page.url, [PART_OF_PAGE]: { ...part, loadedFrom } })
+  };
+
+  const receive = (response, part) => {
+    const { data } = response;
+
+    // The page may still change until it is the turn of this response.
+    return stayAtModal(readLazily(response, () => read(data, part)), part.url)
   };
 
   const request = async (config) => {
@@ -1115,6 +890,393 @@ const whenAnswered = (visit, callback) => {
 
     return preserveState === 'errors' ? hasErrors(page) : preserveState
   };
+};
+
+// Otherwise modals that lead to each other as the page behind them would keep loading.
+const MAX_MODALS = 10;
+const MAX_REDIRECTS = 10;
+
+const STORAGE_KEY$1 = 'inertia-modal-reloaded';
+
+/**
+ * Whether the page only has a modal, which was opened directly, such as by a refresh or a
+ * shared link. Its component is the one of the modal then, which should not show as a page.
+ */
+const isDirect = (page) => Boolean(page?.props?.modal?.direct);
+
+/**
+ * Where the page behind the modal has to load from, when it isn't there yet, or has to load again
+ * since the modal asked for that with `refreshBackdrop()`.
+ */
+const neededPage = (page) => {
+  const { refresh } = page?.props?.modal ?? {};
+
+  return isDirect(page) || refresh ? { key: refresh?.key, url: refresh?.url ?? backdropURL(page) } : undefined
+};
+
+const needsPage = (page) => Boolean(neededPage(page));
+
+/**
+ * The URL of the page that is about to show behind the modal, when that is not the page on the
+ * screen: there is none yet, or the base URL of the modal leads to another one.
+ */
+const awaitedURL = (page) => isDirect(page) || page?.props.modal?.refresh?.url ? neededPage(page).url : undefined;
+
+const isSamePage = (needed, other) => needed?.key === other?.key && needed?.url === other?.url;
+
+/**
+ * Whether the browser started with HTML from server-side rendering.
+ */
+const isServerRendered = () => Boolean(document.querySelector('[data-server-rendered]'));
+
+const isPage = ({ status, headers }) => status < 400 && 'x-inertia' in headers;
+
+/**
+ * Load a page from the URL. The browser follows a redirect by itself, but does not tell the
+ * fragment of the URL that it leads to, so Laravel leaves a redirect to one to the client.
+ */
+const follow = async (url, send, redirects = 0) => {
+  const response = await send(url);
+  const location = response.headers['x-inertia-redirect'];
+  const next = location && new URL(location, onThisOrigin(url));
+  const canFollow = next && redirects < MAX_REDIRECTS && next.host === window.location.host;
+
+  return canFollow ? follow(next.href, send, redirects + 1) : { response, loadedFrom: url }
+};
+
+/**
+ * Have the browser go to a redirect that can't be followed, such as one to another site. Inertia
+ * would otherwise repeat the visit with the same options, which leads to the page that redirects.
+ */
+const leaveToRedirect = (response, loadedFrom) => {
+  const { 'x-inertia-redirect': location, ...headers } = response.headers;
+
+  return location
+    ? { ...response, headers: { ...headers, 'x-inertia-location': new URL(location, onThisOrigin(loadedFrom)).href } }
+    : response
+};
+
+/**
+ * Whether to load the modal again, since the server got new assets after it rendered that. Only
+ * once, or a cache that still has the old modal would have the browser reload it forever.
+ */
+const needsNewAssets = ({ status, headers }, page) => {
+  const version = headers['x-inertia-version'];
+
+  if (status !== 409 || !version || version === page.version) {
+    return false
+  }
+
+  const reloaded = `${version} ${page.url}`;
+
+  // Without storage, there is no telling whether it was reloaded.
+  return readStored(STORAGE_KEY$1) !== reloaded && store(STORAGE_KEY$1, reloaded)
+};
+
+/**
+ * Add the modal that turned out to be behind the modal on the screen. Closing leads to it
+ * first, and then to the page behind it.
+ */
+const addModal = ({ deferredProps, ...page }, { redirectURL, flash }) => {
+  const { modal } = page.props;
+  const { refresh } = modal;
+
+  return {
+    ...page,
+    props: {
+      ...page.props,
+      modal: {
+        ...modal,
+        redirectStack: [...modal.redirectStack ?? [], redirectURL],
+        flash: { ...modal.flash, ...flash },
+        // The page that a refresh replaces is still on the screen.
+        ...(refresh ? { refresh: { ...refresh, url: redirectURL } } : { backdropURL: redirectURL, openedOver: redirectURL }),
+      },
+    },
+  }
+};
+
+const isLoop = ({ url, props: { modal } }, { redirectURL }) => {
+  const urls = [url, modal.redirectURL, ...modal.redirectStack ?? []];
+
+  return urls.length > MAX_MODALS || urls.some((other) => isSameURL(other, redirectURL))
+};
+
+/**
+ * The scroll positions that Inertia keeps in the history entry of the page.
+ */
+const scrollPositions = () => {
+  const { documentScrollPosition, scrollRegions = [] } = window.history.state ?? {};
+
+  return { documentScrollPosition, scrollRegions }
+};
+
+const scrollBackTo = ({ documentScrollPosition, scrollRegions }) => window.requestAnimationFrame(() => {
+  if (documentScrollPosition) {
+    window.scrollTo(documentScrollPosition.left, documentScrollPosition.top);
+  }
+
+  document.querySelectorAll('[scroll-region]').forEach((region, index) => {
+    if (scrollRegions[index]) {
+      region.scrollTo(scrollRegions[index].left, scrollRegions[index].top);
+    }
+  });
+});
+
+/**
+ * Loads the page behind a modal whenever the modal on the screen needs that: when it was opened
+ * directly, so that there is no page yet, and when it asks to load the page again. The modal stays
+ * open as it is when the page arrives.
+ */
+const createBackdropLoader = ({ router, page: currentPage, onModalChange }) => {
+  let loading;
+
+  // The modal whose page did not load, and the URL of that page, which the browser goes to.
+  let failed = {};
+
+  // Inertia already restores these after a refresh or going back, while there is nothing to
+  // scroll yet, and forgets the ones of the scroll regions with the next visit.
+  let positions = scrollPositions();
+
+  // When the user comes back from another site, Inertia replaces the first page by the one in
+  // the history, which may have the page behind the modal, and then reports it.
+  let isFirstPage = true;
+
+  /**
+   * Whether the browser is leaving the modal on the screen for a page that failed to load. The
+   * modal may still change until then, such as by its deferred props.
+   */
+  const isLeaving = () => isDirect(currentPage()) && failed.modalKey === currentPage().props.modal.key
+    && failed.url === neededPage(currentPage()).url;
+
+  const isWaitingFor = (request) => isSamePage(neededPage(currentPage()), request);
+
+  /**
+   * An answer that leaves the page on the screen as it is. Inertia ignores one for the component
+   * that was on the screen before, and otherwise nothing changes.
+   */
+  const samePage = (request) => ({ ...currentPage(), component: request.component, deferredProps: undefined });
+
+  /**
+   * Turn the answer into the page to show, based on the page that is on the screen by then.
+   */
+  const receive = (request, answer, loadedFrom) => {
+    const page = currentPage();
+
+    if (!isWaitingFor(request)) {
+      return samePage(request)
+    }
+
+    if (!isDirect(answer)) {
+      request.arrivedComponent = answer.component;
+      request.keepsState = isDirect(page) || (answer.component === page.component && isSameURL(answer.url, backdropURL(page)));
+
+      const modalOnly = isDirect(page) ? page : withoutBackdrop(page);
+
+      // Inertia only keeps what the modal remembers, such as a form, for the same component.
+      return { ...addPage$1(modalOnly, answer, loadedFrom, request.props), component: page.component }
+    }
+
+    if (isLoop(page, answer.props.modal)) {
+      console.error(`The modal at ${page.url} has no page behind it, since the base URLs lead back to the same modals.`);
+
+      return { ...page, deferredProps: undefined }
+    }
+
+    return addModal(page, answer.props.modal)
+  };
+
+  const finish = (request) => {
+    loading = loading === request ? undefined : loading;
+  };
+
+  /**
+   * A refresh that failed is not tried again with every change of the modal. The page on the
+   * screen stays, so that one shows the flash data that was waiting for another page.
+   */
+  const forgetRefresh = () => {
+    const { flash } = currentPage().props.modal;
+
+    router.replaceProp('modal', ({ refresh, flash, ...modal }) => modal, {
+      // Older versions of Inertia would load these again.
+      deferredProps: undefined,
+      ...(Object.keys(flash ?? {}).length > 0 ? { flash } : { preserveFlash: true }),
+    });
+  };
+
+  const load = ({ key, url }) => {
+    const { component, props } = currentPage();
+    const request = { key, url, component, props, isDirect: isDirect(currentPage()), keepsState: true };
+
+    // Only the request goes to the page. For Inertia, this visit stays at the URL of the modal,
+    // so it keeps the history entry, and is cancelled when the user leaves the modal.
+    router.visit(window.location.href, {
+      async: true,
+      replace: true,
+      preserveScroll: () => request.keepsState,
+      preserveState: preserveStateWhen(() => request.keepsState),
+      // Keeps the flash data of a page that stays, without firing its event again.
+      deferredProps: !request.isDirect && !props.modal.refresh.url,
+      headers: {
+        [BACKDROP_HEADER]: {
+          url,
+          headers: { [DIRECT_HEADER]: 'true' },
+          load: async (send) => {
+            const { response, loadedFrom } = await follow(url, send);
+
+            if (isPage(response)) {
+              const { data } = response;
+
+              return readLazily(response, () => receive(request, parse(data), loadedFrom))
+            }
+
+            // Such as an error, or a page without Inertia. When there already is a page, Inertia
+            // reports this like for any reload that fails.
+            if (isWaitingFor(request) && !isDirect(currentPage())) {
+              request.failure = stayAtModal(leaveToRedirect(response, loadedFrom), url);
+
+              return request.failure
+            }
+
+            // Otherwise load it in full, so that the user sees the same as without the modal. This
+            // has no answer for Inertia, since the browser leaves the page.
+            if (isWaitingFor(request)) {
+              failed = { url, modalKey: currentPage().props.modal.key };
+
+              if (needsNewAssets(response, currentPage())) {
+                window.location.reload();
+              } else {
+                // Or the modal would lead here again the next time.
+                forgetModal();
+                window.location.replace(onThisOrigin(url));
+              }
+            }
+
+            finish(request);
+
+            return new Promise(() => {})
+          },
+        },
+      },
+      onCancelToken: ({ cancel }) => {
+        request.cancel = cancel;
+      },
+      onStart: () => {
+        loading = request;
+      },
+      // Inertia is about to report the error, for which it has the answer already, and then shows
+      // the page in it, such as the error page of the app. That would replace the modal as well.
+      onHttpException: () => {
+        request.failure.data = samePage(request);
+      },
+      onBeforeUpdate: (nextPage) => {
+        nextPage.component = request.arrivedComponent ?? nextPage.component;
+        finish(request);
+      },
+      onFinish: ({ cancelled, interrupted }) => {
+        if (!request.isDirect && !cancelled && !interrupted && isWaitingFor(request)) {
+          return forgetRefresh()
+        }
+
+        finish(request);
+
+        if (request.isDirect && request.arrivedComponent) {
+          scrollBackTo(positions);
+        }
+      },
+    });
+  };
+
+  const update = () => {
+    if (isFirstPage || isLeaving()) {
+      return
+    }
+
+    const needed = neededPage(currentPage());
+
+    if (loading && !isSamePage(loading, needed)) {
+      loading.cancel();
+      finish(loading);
+    }
+
+    if (needed && !loading) {
+      load(needed);
+    }
+  };
+
+  // Let Inertia finish showing the page first.
+  const updateSoon = () => queueMicrotask(update);
+
+  router.on('navigate', () => {
+    positions = isFirstPage ? positions : scrollPositions();
+    isFirstPage = false;
+    updateSoon();
+  });
+  router.on('clientVisit', updateSoon);
+  onModalChange(updateSoon);
+
+  return {
+    isLeaving,
+
+    /**
+     * Whether the visit loads the page behind the modal.
+     */
+    isLoading: (visit) => Boolean(visit.headers[BACKDROP_HEADER]?.load),
+  }
+};
+
+let resolver;
+
+// The modal that loaded last.
+let latest;
+
+/**
+ * Set the callback that loads the component of a modal by its name, or else the fallback,
+ * which also gets the page of the modal when that page isn't on the screen yet.
+ */
+const setResolver = (callback, fallback) => {
+  if (typeof (callback ?? fallback) !== 'function') {
+    throw new Error('The resolve option of Inertia Modal has to be a function.')
+  }
+
+  resolver = callback ? (name) => callback(name) : fallback;
+};
+
+const resolveComponent = async (name, page) => {
+  if (!resolver) {
+    throw new Error('Set up Inertia Modal first, with the `modal` plugin in Vue or `setupModal()` in React.')
+  }
+
+  const module = await resolver(name, page);
+
+  return module.default || module
+};
+
+/**
+ * Load the component of a modal. Every modal loads it again, since an app may choose it by
+ * the page. The first call starts, and later ones for the same modal give the same result:
+ * a `promise` of the component, and the `component` itself once it is there. A modal that
+ * failed to load starts over, so one that failed before it rendered gets another try.
+ */
+const loadModal = ({ key, component: name }, page) => {
+  if (!latest || latest.key !== key || latest.name !== name) {
+    const loading = { key, name, promise: resolveComponent(name, page) };
+
+    loading.promise.then(
+      (component) => {
+        loading.component = component;
+      },
+      () => {
+        if (latest === loading) {
+          latest = undefined;
+        }
+      },
+    );
+
+    latest = loading;
+  }
+
+  return latest
 };
 
 const dataKey = (name) => `inertia:infinite-scroll-data:${name}`;
@@ -1501,7 +1663,7 @@ const createInfiniteScroll = ({ router, page: currentPage }) => {
     }
   });
 
-  const closeModal = (page, nextPage, name) => {
+  const refreshList = (page, nextPage, name) => {
     const refresh = planRefresh(page, nextPage, name);
 
     if (refresh) {
@@ -1545,16 +1707,16 @@ const createInfiniteScroll = ({ router, page: currentPage }) => {
 
   return {
     /**
-     * Prepare the lists of a page before it is on the screen. `closesModal` tells whether it
-     * takes the place of a modal.
+     * Prepare the lists of a page before it is on the screen. `loadsAgain` tells whether it is
+     * the page behind a modal, which loads again when the modal closes or asks for that.
      */
-    update(page, nextPage, closesModal) {
+    update(page, nextPage, loadsAgain) {
       for (const [name, scrollProp] of Object.entries(nextPage.scrollProps ?? {})) {
         const shown = page.scrollProps?.[name];
 
         // A partial response leaves out what it did not load again.
         if (scrollProp !== shown) {
-          closesModal ? closeModal(page, nextPage, name) : followList(page, nextPage, name);
+          loadsAgain ? refreshList(page, nextPage, name) : followList(page, nextPage, name);
         }
 
         // A list starts over once, not with every response that comes after. With validation
@@ -1826,6 +1988,22 @@ const isReload = (visit, page, currentURL) => {
     && [...current.searchParams.keys()].every((name) => backdrop.searchParams.has(name) || hasSameValues(visit.url, current, name))
 };
 
+/**
+ * Where a visit finds the page behind the modal that it is for. What the modal asks for while
+ * another page is about to show there is for that page. The page on the screen still loads its
+ * own deferred props and lists.
+ */
+const awaitedBy = (visit, page) => visit.deferredProps || visit.headers[BACKDROP_HEADER] || visit.headers[MERGE_INTENT_HEADER]
+  ? undefined
+  : awaitedURL(page);
+
+/**
+ * The modal, now that the page to show behind it loads from another URL.
+ */
+const moveAwaited = (modal, url) => modal.refresh?.url
+  ? { ...modal, refresh: { ...modal.refresh, url } }
+  : moveBackdrop({ props: { modal } }, url);
+
 // The part of a visit that is for the page behind the modal, next to a part for the modal.
 const PAGE_PART = Symbol('page part');
 
@@ -1862,7 +2040,7 @@ const createPageProps = ({ router, page: currentPage }) => {
 
   const loadMissing = () => {
     // The page may have been requested before the visit changed something, so load these after it.
-    if (isDirect(currentPage())) {
+    if (needsPage(currentPage())) {
       return
     }
 
@@ -1927,7 +2105,7 @@ const createPageProps = ({ router, page: currentPage }) => {
     }
 
     if (visit[PAGE_URL]) {
-      router.replaceProp('modal', (modal) => moveBackdrop({ props: { modal } }, visit[PAGE_URL]));
+      router.replaceProp('modal', (modal) => moveAwaited(modal, visit[PAGE_URL]));
     }
   });
 
@@ -1943,7 +2121,11 @@ const createPageProps = ({ router, page: currentPage }) => {
      * that Inertia makes of the response.
      */
     request(visit) {
-      const page = currentPage();
+      const shown = currentPage();
+      const awaited = awaitedBy(visit, shown);
+      const page = awaited === undefined
+        ? shown
+        : { ...shown, props: { ...shown.props, modal: { ...shown.props.modal, backdropURL: awaited } } };
       const currentURL = window.location.href;
       const { [BACKDROP_HEADER]: given, ...headers } = visit.headers;
       const { ofPage, ofModal } = splitVisit(visit);
@@ -1962,7 +2144,7 @@ const createPageProps = ({ router, page: currentPage }) => {
         return
       }
 
-      if (reloads && isDirect(page)) {
+      if (reloads && awaited !== undefined) {
         const url = urlOfBackdrop(visit, page, currentURL);
 
         // The page loads again with the data of the visit, such as a filter. That stays out of
@@ -1977,7 +2159,7 @@ const createPageProps = ({ router, page: currentPage }) => {
 
       // Load what the response leaves out after it, for a visit that is only sent once, such as
       // a form. Also while the page is still on its way, which may have older data.
-      if (!reloads || isDirect(page)) {
+      if (!reloads || awaited !== undefined) {
         return (nextPage) => askedOfPage.set(nextPage, ofPage)
       }
 
@@ -1997,6 +2179,7 @@ const createPageProps = ({ router, page: currentPage }) => {
         [BACKDROP_HEADER]: {
           url: givenURL ?? urlOfBackdrop(visit, page, currentURL),
           requestedAt: backdropURL(page),
+          openedOver: page.props.modal.openedOver,
           visitedURL: visit.url.href,
           // `<InfiniteScroll>` leaves the URL alone, for example.
           preserveUrl: visit.preserveUrl || givenURL !== undefined,
@@ -2087,17 +2270,17 @@ const isStillShown = (page, latest) => page.component === latest.component
 const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
   const infiniteScroll = createInfiniteScroll({ router, page: currentPage });
   const pageProps = createPageProps({ router, page: currentPage });
-  const directOpen = createDirectOpen({ router, page: currentPage, onModalChange });
+  const backdropLoader = createBackdropLoader({ router, page: currentPage, onModalChange });
   const track = () => {
     trackEntry(Boolean(currentPage()?.props.modal?.component));
 
-    if (!directOpen.isLeaving()) {
+    if (!backdropLoader.isLeaving()) {
       rememberModal(currentPage());
     }
   };
 
   router.on('before', ({ detail: { visit } }) => {
-    if (directOpen.isLoading(visit)) {
+    if (backdropLoader.isLoading(visit)) {
       return
     }
 
@@ -2172,8 +2355,11 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
       nextPage.props.modal = isMoved ? moveBackdrop(page, part.loadedFrom) : page.props.modal;
     }
 
+    const closesModal = Boolean(page.props.modal && !nextPage.props.modal);
+    const isRefreshed = Boolean(page.props.modal?.refresh && !nextPage.props.modal?.refresh);
+
     pageProps.update(nextPage);
-    infiniteScroll.update(page, nextPage, Boolean(page.props.modal && !nextPage.props.modal));
+    infiniteScroll.update(page, nextPage, closesModal || isRefreshed);
 
     // Inertia loads the component of the page now, before it shows the page. Loading the one
     // of the modal at the same time shows them together.

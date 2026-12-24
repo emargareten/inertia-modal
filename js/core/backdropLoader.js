@@ -1,5 +1,7 @@
-import { addPage, backdropURL } from './backdrop.js'
+import { addPage, backdropURL, withoutBackdrop } from './backdrop.js'
 import { BACKDROP_HEADER, DIRECT_HEADER } from './modalHeaders.js'
+import { stayAtModal } from './pageRequests.js'
+import { preserveStateWhen } from './preserveOptions.js'
 import { forgetModal } from './rememberedModal.js'
 import { parse, readLazily } from './response.js'
 import { readStored, store } from './storage.js'
@@ -16,6 +18,26 @@ const STORAGE_KEY = 'inertia-modal-reloaded'
  * shared link. Its component is the one of the modal then, which should not show as a page.
  */
 export const isDirect = (page) => Boolean(page?.props?.modal?.direct)
+
+/**
+ * Where the page behind the modal has to load from, when it isn't there yet, or has to load again
+ * since the modal asked for that with `refreshBackdrop()`.
+ */
+const neededPage = (page) => {
+  const { refresh } = page?.props?.modal ?? {}
+
+  return isDirect(page) || refresh ? { key: refresh?.key, url: refresh?.url ?? backdropURL(page) } : undefined
+}
+
+export const needsPage = (page) => Boolean(neededPage(page))
+
+/**
+ * The URL of the page that is about to show behind the modal, when that is not the page on the
+ * screen: there is none yet, or the base URL of the modal leads to another one.
+ */
+export const awaitedURL = (page) => isDirect(page) || page?.props.modal?.refresh?.url ? neededPage(page).url : undefined
+
+const isSamePage = (needed, other) => needed?.key === other?.key && needed?.url === other?.url
 
 /**
  * Whether the browser started with HTML from server-side rendering.
@@ -35,6 +57,18 @@ const follow = async (url, send, redirects = 0) => {
   const canFollow = next && redirects < MAX_REDIRECTS && next.host === window.location.host
 
   return canFollow ? follow(next.href, send, redirects + 1) : { response, loadedFrom: url }
+}
+
+/**
+ * Have the browser go to a redirect that can't be followed, such as one to another site. Inertia
+ * would otherwise repeat the visit with the same options, which leads to the page that redirects.
+ */
+const leaveToRedirect = (response, loadedFrom) => {
+  const { 'x-inertia-redirect': location, ...headers } = response.headers
+
+  return location
+    ? { ...response, headers: { ...headers, 'x-inertia-location': new URL(location, onThisOrigin(loadedFrom)).href } }
+    : response
 }
 
 /**
@@ -60,13 +94,19 @@ const needsNewAssets = ({ status, headers }, page) => {
  */
 const addModal = ({ deferredProps, ...page }, { redirectURL, flash }) => {
   const { modal } = page.props
-  const redirectStack = [...modal.redirectStack ?? [], redirectURL]
+  const { refresh } = modal
 
   return {
     ...page,
     props: {
       ...page.props,
-      modal: { ...modal, redirectStack, backdropURL: redirectURL, openedOver: redirectURL, flash: { ...modal.flash, ...flash } },
+      modal: {
+        ...modal,
+        redirectStack: [...modal.redirectStack ?? [], redirectURL],
+        flash: { ...modal.flash, ...flash },
+        // The page that a refresh replaces is still on the screen.
+        ...(refresh ? { refresh: { ...refresh, url: redirectURL } } : { backdropURL: redirectURL, openedOver: redirectURL }),
+      },
     },
   }
 }
@@ -99,10 +139,11 @@ const scrollBackTo = ({ documentScrollPosition, scrollRegions }) => window.reque
 })
 
 /**
- * Loads the page behind a modal that was opened directly, whenever a page that only has such a
- * modal is on the screen. The modal stays open as it is when the page behind it arrives.
+ * Loads the page behind a modal whenever the modal on the screen needs that: when it was opened
+ * directly, so that there is no page yet, and when it asks to load the page again. The modal stays
+ * open as it is when the page arrives.
  */
-export const createDirectOpen = ({ router, page: currentPage, onModalChange }) => {
+export const createBackdropLoader = ({ router, page: currentPage, onModalChange }) => {
   let loading
 
   // The modal whose page did not load, and the URL of that page, which the browser goes to.
@@ -120,10 +161,16 @@ export const createDirectOpen = ({ router, page: currentPage, onModalChange }) =
    * Whether the browser is leaving the modal on the screen for a page that failed to load. The
    * modal may still change until then, such as by its deferred props.
    */
-  const isLeaving = () => isDirect(currentPage()) && failed.key === currentPage().props.modal.key
-    && failed.url === backdropURL(currentPage())
+  const isLeaving = () => isDirect(currentPage()) && failed.modalKey === currentPage().props.modal.key
+    && failed.url === neededPage(currentPage()).url
 
-  const isWaitingFor = (url) => isDirect(currentPage()) && backdropURL(currentPage()) === url
+  const isWaitingFor = (request) => isSamePage(neededPage(currentPage()), request)
+
+  /**
+   * An answer that leaves the page on the screen as it is. Inertia ignores one for the component
+   * that was on the screen before, and otherwise nothing changes.
+   */
+  const samePage = (request) => ({ ...currentPage(), component: request.component, deferredProps: undefined })
 
   /**
    * Turn the answer into the page to show, based on the page that is on the screen by then.
@@ -131,16 +178,18 @@ export const createDirectOpen = ({ router, page: currentPage, onModalChange }) =
   const receive = (request, answer, loadedFrom) => {
     const page = currentPage()
 
-    // Inertia ignores a late answer for the component that was on the screen before.
-    if (!isWaitingFor(request.url)) {
-      return { ...answer, component: request.component }
+    if (!isWaitingFor(request)) {
+      return samePage(request)
     }
 
     if (!isDirect(answer)) {
       request.arrivedComponent = answer.component
+      request.keepsState = isDirect(page) || (answer.component === page.component && isSameURL(answer.url, backdropURL(page)))
+
+      const modalOnly = isDirect(page) ? page : withoutBackdrop(page)
 
       // Inertia only keeps what the modal remembers, such as a form, for the same component.
-      return { ...addPage(page, answer, loadedFrom, request.props), component: page.component }
+      return { ...addPage(modalOnly, answer, loadedFrom, request.props), component: page.component }
     }
 
     if (isLoop(page, answer.props.modal)) {
@@ -156,17 +205,33 @@ export const createDirectOpen = ({ router, page: currentPage, onModalChange }) =
     loading = loading === request ? undefined : loading
   }
 
-  const load = (url) => {
+  /**
+   * A refresh that failed is not tried again with every change of the modal. The page on the
+   * screen stays, so that one shows the flash data that was waiting for another page.
+   */
+  const forgetRefresh = () => {
+    const { flash } = currentPage().props.modal
+
+    router.replaceProp('modal', ({ refresh, flash, ...modal }) => modal, {
+      // Older versions of Inertia would load these again.
+      deferredProps: undefined,
+      ...(Object.keys(flash ?? {}).length > 0 ? { flash } : { preserveFlash: true }),
+    })
+  }
+
+  const load = ({ key, url }) => {
     const { component, props } = currentPage()
-    const request = { url, component, props }
+    const request = { key, url, component, props, isDirect: isDirect(currentPage()), keepsState: true }
 
     // Only the request goes to the page. For Inertia, this visit stays at the URL of the modal,
     // so it keeps the history entry, and is cancelled when the user leaves the modal.
     router.visit(window.location.href, {
       async: true,
       replace: true,
-      preserveScroll: true,
-      preserveState: true,
+      preserveScroll: () => request.keepsState,
+      preserveState: preserveStateWhen(() => request.keepsState),
+      // Keeps the flash data of a page that stays, without firing its event again.
+      deferredProps: !request.isDirect && !props.modal.refresh.url,
       headers: {
         [BACKDROP_HEADER]: {
           url,
@@ -180,11 +245,18 @@ export const createDirectOpen = ({ router, page: currentPage, onModalChange }) =
               return readLazily(response, () => receive(request, parse(data), loadedFrom))
             }
 
-            // Such as an error, or a page without Inertia. Load it in full, so that the user sees
-            // the same as without the modal. This has no answer for Inertia, since the browser
-            // leaves the page.
-            if (isWaitingFor(url)) {
-              failed = { url, key: currentPage().props.modal.key }
+            // Such as an error, or a page without Inertia. When there already is a page, Inertia
+            // reports this like for any reload that fails.
+            if (isWaitingFor(request) && !isDirect(currentPage())) {
+              request.failure = stayAtModal(leaveToRedirect(response, loadedFrom), url)
+
+              return request.failure
+            }
+
+            // Otherwise load it in full, so that the user sees the same as without the modal. This
+            // has no answer for Inertia, since the browser leaves the page.
+            if (isWaitingFor(request)) {
+              failed = { url, modalKey: currentPage().props.modal.key }
 
               if (needsNewAssets(response, currentPage())) {
                 window.location.reload()
@@ -207,14 +279,23 @@ export const createDirectOpen = ({ router, page: currentPage, onModalChange }) =
       onStart: () => {
         loading = request
       },
+      // Inertia is about to report the error, for which it has the answer already, and then shows
+      // the page in it, such as the error page of the app. That would replace the modal as well.
+      onHttpException: () => {
+        request.failure.data = samePage(request)
+      },
       onBeforeUpdate: (nextPage) => {
         nextPage.component = request.arrivedComponent ?? nextPage.component
         finish(request)
       },
-      onFinish: () => {
+      onFinish: ({ cancelled, interrupted }) => {
+        if (!request.isDirect && !cancelled && !interrupted && isWaitingFor(request)) {
+          return forgetRefresh()
+        }
+
         finish(request)
 
-        if (request.arrivedComponent) {
+        if (request.isDirect && request.arrivedComponent) {
           scrollBackTo(positions)
         }
       },
@@ -226,15 +307,15 @@ export const createDirectOpen = ({ router, page: currentPage, onModalChange }) =
       return
     }
 
-    const url = isDirect(currentPage()) ? backdropURL(currentPage()) : undefined
+    const needed = neededPage(currentPage())
 
-    if (loading && loading.url !== url) {
+    if (loading && !isSamePage(loading, needed)) {
       loading.cancel()
       finish(loading)
     }
 
-    if (url && !loading) {
-      load(url)
+    if (needed && !loading) {
+      load(needed)
     }
   }
 

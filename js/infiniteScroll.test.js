@@ -224,6 +224,38 @@ test('a list keeps all its pages when a modal over it closes', async () => {
   assert.equal(router.restore('inertia:infinite-scroll-data:items').nextPage, 4)
 })
 
+test('a list keeps all its pages when the modal over it loads the page again', async () => {
+  const refreshing = (request) => {
+    const response = respond(request)
+
+    if (response.component === 'Items/Show') {
+      response.props.modal.refreshBackdrop = true
+    }
+
+    return response
+  }
+
+  await loadNext(2)
+  renameItems()
+  count = 2
+  server.respond = refreshing
+  server.requests = []
+
+  const shown = await watchList(openModal)
+
+  assert.deepEqual(shown, [[1, 2, 3, 4, 5, 6]])
+  assert.deepEqual(shownTitles(), newTitles(1, 2, 3, 4, 5, 6))
+  assert.equal(currentPage().props.count, 2)
+  assert.equal(currentPage().props.modal.component, 'Items/Show')
+  assert.equal(tab.url, `${origin}/items/1`)
+  assert.deepEqual(server.requests.map(({ url }) => relative(url)), ['/items/1', '/items', '/items?page=2', '/items?page=3'])
+
+  // It continues after the pages that are on the screen.
+  await loadNext()
+
+  assert.deepEqual(shownIds(), [1, 2, 3, 4, 5, 6, 7, 8])
+})
+
 test('the rest of the page is fresh before the list is', async () => {
   await loadNext()
   await openModal()

@@ -1,5 +1,5 @@
 import { applyBackdrop, backdropURL, forgetNewModals, leaveOutModal, leftOutBy, moveBackdrop, takeNewModal } from './backdrop.js'
-import { createDirectOpen } from './directOpen.js'
+import { createBackdropLoader } from './backdropLoader.js'
 import { createInfiniteScroll } from './infiniteScroll.js'
 import { modalHeaders } from './modalHeaders.js'
 import { trackEntry } from './modalHistory.js'
@@ -32,17 +32,17 @@ const isStillShown = (page, latest) => page.component === latest.component
 export const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
   const infiniteScroll = createInfiniteScroll({ router, page: currentPage })
   const pageProps = createPageProps({ router, page: currentPage })
-  const directOpen = createDirectOpen({ router, page: currentPage, onModalChange })
+  const backdropLoader = createBackdropLoader({ router, page: currentPage, onModalChange })
   const track = () => {
     trackEntry(Boolean(currentPage()?.props.modal?.component))
 
-    if (!directOpen.isLeaving()) {
+    if (!backdropLoader.isLeaving()) {
       rememberModal(currentPage())
     }
   }
 
   router.on('before', ({ detail: { visit } }) => {
-    if (directOpen.isLoading(visit)) {
+    if (backdropLoader.isLoading(visit)) {
       return
     }
 
@@ -117,8 +117,11 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
       nextPage.props.modal = isMoved ? moveBackdrop(page, part.loadedFrom) : page.props.modal
     }
 
+    const closesModal = Boolean(page.props.modal && !nextPage.props.modal)
+    const isRefreshed = Boolean(page.props.modal?.refresh && !nextPage.props.modal?.refresh)
+
     pageProps.update(nextPage)
-    infiniteScroll.update(page, nextPage, Boolean(page.props.modal && !nextPage.props.modal))
+    infiniteScroll.update(page, nextPage, closesModal || isRefreshed)
 
     // Inertia loads the component of the page now, before it shows the page. Loading the one
     // of the modal at the same time shows them together.
