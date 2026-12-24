@@ -4,7 +4,7 @@
 
 When a modal URL is opened directly, v5 shows the modal first, and the browser then loads the page behind it. Modals also no longer render in your layout.
 
-Coming from v3? Read the breaking changes of [v4.0.0](CHANGELOG.md#v400---2026-12-21) as well.
+Coming from v3? The page behind a modal now [keeps its state](README.md#staying-up-to-date) when the modal opens and closes, and a closed modal no longer stays in the browser history. See [v4.0.0](CHANGELOG.md#v400---2026-12-21) for its other breaking changes.
 
 ### 1. Update the package
 
@@ -17,7 +17,7 @@ composer require emargareten/inertia-modal:^5.0
 This finds most places to change in the next steps:
 
 ```bash
-grep -rnE "useModal\(|refreshBackdrop|<Modal[ />]|inertia-modal['\"]|['\"]modal['\"]|modal\.(props|component|redirect)|props\.modal([^a-zA-Z]|$)|assertModal\(.*baseURL" app resources tests
+grep -rnE "useModal\(|refreshBackdrop|<Modal[ />]|inertia-modal['\"]|['\"]modal['\"]|modal\.(props|component|redirect)|props\.modal([^a-zA-Z]|$)|assertModal\(.*baseURL|Modal-Redirect" app resources tests
 ```
 
 ### 2. Change the setup
@@ -82,8 +82,8 @@ Check what your modals used from the layout:
 - **Providers**, such as the settings of a component library, or anything from `provide()` or a React context: move them into a component of their own, use that in your layout, and pass it as the [`wrapper`](README.md#using-your-layouts-providers) in your setup:
 
   ```js
-  app.use(modal, { wrapper: Providers }) // Vue
-  setupModal(app, { wrapper: Providers }) // React
+  app.use(modal, { wrapper: AppProviders }) // Vue
+  setupModal(app, { wrapper: AppProviders }) // React
   ```
 
 - **A `<Teleport>` or portal** to an element of the layout: give it a target outside the layout, such as `body`.
@@ -95,7 +95,8 @@ Check what your modals used from the layout:
 | --- | --- | --- |
 | Modal components | `redirect()` of `useModal()` | `leave()` |
 | Controllers | `->refreshBackdrop()` | `->refreshPage()` |
-| Partial visits | `only: ['modal.props']` | `only: [modalData()]` |
+| Partial visits | `only: ['modal']` | `only: ['_modal']` |
+| | `only: ['modal.props']` | `only: [modalData()]` |
 | | `only: ['modal.props.stats']` | `only: [modalData('stats')]` |
 | Page props | `page.props.modal` | `page.props._modal` |
 | Tests | `->where('modal.props.user.id', 1)` | `->where('_modal.props.user.id', 1)` |
@@ -103,7 +104,9 @@ Check what your modals used from the layout:
 
 Look out for `->missing('modal')` in tests: it now always passes. Change it to `->missing('_modal')`.
 
-The browser now decides where a modal closes to, so `modal.redirectURL` and `modal.redirectStack` are gone. Remove tests that check them, or use `->assertModal(baseUrl: '/users')` if they were about the base URL. The `X-Inertia-Modal-Redirect` header no longer does anything either. To always close a modal to its base URL, use [`forceBase()`](README.md#always-closing-to-the-base-url).
+The browser now decides where a modal closes to, so `modal.redirectURL` and `modal.redirectStack` are gone. Remove tests that check them, or use `->assertModal(baseUrl: '/users')` if they were about the base URL. To always close a modal to its base URL, use [`forceBase()`](README.md#always-closing-to-the-base-url).
+
+Your controllers can still read that URL from the `X-Inertia-Modal-Redirect` header, such as [after deleting something](README.md#submitting-a-form), but only while a modal is open, and no longer in a `GET` request. Setting the header on a visit no longer changes where the modal closes to.
 
 In controllers, `->baseURL()` is now written `->baseUrl()`. The old spelling still works, since PHP ignores the case of method names.
 
@@ -126,7 +129,15 @@ Inertia::shareOnce('countries', fn () => Country::all());
 The first response now only has the modal, and not the page behind it:
 
 - A modal that reads props of that page with `usePage()` doesn't have them at first. Pass them to the modal itself.
-- Tests that open a modal URL no longer get that page. Request its own URL instead.
+- Tests that open a modal URL no longer get that page. Check the base URL instead, and request the page itself to test its props:
+
+  ```diff
+   $this->get('/users/1')
+  -    ->assertInertia(fn ($page) => $page
+  -        ->component('Users/Index')
+  -        ->where('modal.component', 'Users/Show'));
+  +    ->assertModal('Users/Show', '/users');
+  ```
 
 ### What works differently
 

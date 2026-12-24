@@ -42,6 +42,20 @@ export const stayAtModal = (response, url) => {
 }
 
 /**
+ * Whether the server asks to load the URL of a request in full since the assets of the app changed.
+ * An app may also lead to any URL that way, such as after logging in. Only older versions of
+ * inertia-laravel don't tell the new version of the assets. Laravel may write the parameters of the
+ * URL in another way than the browser.
+ */
+const hasNewAssets = ({ headers }, { method, url }, page) => {
+  const version = headers['x-inertia-version']
+
+  return version
+    ? version !== page?.version
+    : method === 'get' && isSamePath(onThisOrigin(headers[LOCATION_HEADER]), url)
+}
+
+/**
  * Have the requests for props of the page behind a modal go to the URL of that page. They hold
  * it in a header, with anything else to know about the request, which does not leave the browser.
  *
@@ -94,11 +108,12 @@ export const sendToPages = ({ http, page: currentPage, onResponse }) => {
 
     if (!part) {
       return send(config).catch((error) => {
+        const page = currentPage()
         const location = error.response?.headers[LOCATION_HEADER]
 
         // Inertia is about to load this URL in full. It ignores the answer to a prefetch.
-        if (location && headers['X-Inertia'] && headers.Purpose !== 'prefetch') {
-          rememberNextModal(currentPage(), location, headers)
+        if (location && headers['X-Inertia'] && headers.Purpose !== 'prefetch' && hasNewAssets(error.response, config, page)) {
+          rememberNextModal(page, location, headers)
         }
 
         throw error

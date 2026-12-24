@@ -267,6 +267,16 @@ With `only: [modalData()]`, the response just updates the props of the modal, so
 
 You can also redirect to the page behind the modal. Leave out `only` then, so that the page gets its new props. This closes the modal at once, but leaves it in the browser history.
 
+When a request deletes what the modal shows, there is no modal to go back to. Redirect to the URL that the modal closes to instead, which the browser sends with every request other than `GET`:
+
+```php
+return redirect($request->header('X-Inertia-Modal-Redirect', '/users'));
+```
+
+```js
+router.delete(`/users/${props.user.id}`, { replace: true }) // takes the modal out of the browser history
+```
+
 ### Opening a modal from another modal
 
 By default, a new modal replaces the one on the screen, and closing it leads to the page beneath both. To return to the previous modal instead, add the `X-Inertia-Modal-Return` header:
@@ -329,6 +339,12 @@ When a modal URL is opened directly, such as from a shared link, the modal shows
 
 After a refresh, the modal keeps the page that was behind it, and closes to the same page or modal as before.
 
+After logging in, have the browser load the intended URL in full. Otherwise a modal opens over the login page:
+
+```php
+return Inertia::location(redirect()->intended('/dashboard'));
+```
+
 See [the details](#details-of-direct-opens) for redirects, errors, flash data and titles.
 
 ## Using your layout's providers
@@ -336,7 +352,7 @@ See [the details](#details-of-direct-opens) for redirects, errors, flash data an
 Modals render after the page, outside its layout, so they don't get what the layout provides, such as the settings of a component library. Move those providers into a component of their own, use it in your layout, and pass it as the `wrapper` of the modals:
 
 ```vue
-<!-- Components/Providers.vue -->
+<!-- Components/AppProviders.vue -->
 <script setup>
 import { ConfigProvider, TooltipProvider } from 'reka-ui'
 </script>
@@ -351,16 +367,16 @@ import { ConfigProvider, TooltipProvider } from 'reka-ui'
 ```
 
 ```js
-app.use(modal, { wrapper: Providers })
+app.use(modal, { wrapper: AppProviders })
 ```
 
 In React, the component gets the modals as `children`:
 
 ```jsx
-// Components/Providers.jsx
+// Components/AppProviders.jsx
 import { Direction, Tooltip } from 'radix-ui'
 
-export default function Providers({ children }) {
+export default function AppProviders({ children }) {
   return (
     <Direction.Provider dir="rtl">
       <Tooltip.Provider>{children}</Tooltip.Provider>
@@ -370,7 +386,7 @@ export default function Providers({ children }) {
 ```
 
 ```jsx
-setupModal(<App {...props} />, { wrapper: Providers })
+setupModal(<App {...props} />, { wrapper: AppProviders })
 ```
 
 Providers around Inertia's `App` itself reach modals without a wrapper. Don't put a toaster in the wrapper as well, or every message shows twice.
