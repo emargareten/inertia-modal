@@ -56,17 +56,8 @@ class AssertModalTest extends TestCase
 
     public function test_it_passes_for_a_modal_opened_from_a_page()
     {
-        $this->get(route('posts.show', [$this->post]), ['X-Inertia' => true, 'referer' => route('home')])
-            ->assertModal('Posts/Show');
-    }
-
-    public function test_it_only_checks_the_base_url_on_a_direct_visit()
-    {
-        $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage('The base URL of a modal can only be checked when its URL is opened directly');
-
-        $this->get(route('posts.show', [$this->post]), ['X-Inertia' => true, 'referer' => route('home')])
-            ->assertModal('Posts/Show', route('posts.index'));
+        $this->get(route('posts.show', [$this->post]), ['X-Inertia' => true])
+            ->assertModal('Posts/Show', '/posts');
     }
 
     public function test_it_fails_without_a_modal()
@@ -106,7 +97,7 @@ class AssertModalTest extends TestCase
 
     public function test_it_asserts_the_props_of_a_modal()
     {
-        foreach ([[], ['X-Inertia' => true, 'referer' => route('home')]] as $headers) {
+        foreach ([[], ['X-Inertia' => true]] as $headers) {
             $called = false;
 
             $this->get(route('posts.features', [$this->post]), $headers)
@@ -144,7 +135,7 @@ class AssertModalTest extends TestCase
 
         $this->get('big')->assertModalProps($assertProps);
 
-        $response = $this->get('big', ['X-Inertia' => true, 'referer' => route('home')])->assertModalProps($assertProps);
+        $response = $this->get('big', ['X-Inertia' => true])->assertModalProps($assertProps);
 
         // An application may format its JSON in another way.
         TestResponse::fromBaseResponse($response->baseResponse->setEncodingOptions(JSON_PRETTY_PRINT))

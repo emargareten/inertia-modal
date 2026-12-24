@@ -64,7 +64,7 @@ const modalPage = ({ url, headers }) => ({
     _modal: {
       component: 'Items/Show',
       key: `key-${server.requests.length}`,
-      redirectURL: headers['x-inertia-modal-redirect'],
+      baseURL: `${origin}/base`,
       props: {},
     },
   },

@@ -56,9 +56,7 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
     }
   })
 
-  sendToPages({ http, page: currentPage })
-
-  http.onResponse((response) => {
+  const onResponse = (response, headers) => {
     const page = currentPage()
 
     if ('x-inertia-modal' in response.headers) {
@@ -79,7 +77,7 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
           answer.component = latest.component
         }
 
-        return rememberLoaded(applyBackdrop(backdrop, answer), props)
+        return rememberLoaded(applyBackdrop(backdrop, answer, headers), props)
       })
       response.headers['x-inertia'] = 'true'
     } else if ('x-inertia' in response.headers && page?.props._modal) {
@@ -88,7 +86,9 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
     }
 
     return response
-  })
+  }
+
+  sendToPages({ http, page: currentPage, onResponse })
 
   router.on('beforeUpdate', ({ detail: { page: nextPage } }) => {
     const page = currentPage()

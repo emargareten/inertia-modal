@@ -4,7 +4,7 @@ import { origin, server, settle } from './testing/browser.js'
 import { createApp } from './testing/renderer.js'
 
 // Its own app, since the app of the other tests is already mounted.
-const { createInertiaApp, router } = await import('@inertiajs/vue3')
+const { createInertiaApp, router, usePage } = await import('@inertiajs/vue3')
 const { h } = await import('vue')
 const { modal } = await import('./vue/index.js')
 
@@ -13,8 +13,14 @@ const component = { setup: () => () => null }
 // Inertia keeps a prefetched page for 30 seconds, with a timer that keeps the tests running.
 after(() => router.flushAll())
 
-test('a prefetch before the app mounts tells the server where a modal closes to', async () => {
-  server.respond = ({ url }) => ({ component: 'Items/Show', props: { errors: {} }, url: url.replace(origin, ''), version: null })
+test('a modal that was prefetched before the app mounts closes to the page', async () => {
+  server.respond = ({ url }) => ({
+    header: 'x-inertia-modal',
+    component: 'Items/Show',
+    props: { errors: {}, _modal: { component: 'Items/Show', key: 'first', baseURL: `${origin}/base`, props: {} } },
+    url: url.replace(origin, ''),
+    version: null,
+  })
 
   await createInertiaApp({
     page: { component: 'Items/Index', props: { errors: {} }, url: '/items', version: null },
@@ -36,6 +42,9 @@ test('a prefetch before the app mounts tells the server where a modal closes to'
   }
 
   await settle()
+  router.visit(`${origin}/items/1`)
+  await settle()
 
-  assert.equal(server.requests.at(-1).headers['x-inertia-modal-redirect'], `${origin}/`)
+  assert.equal(server.requests.length, 1)
+  assert.deepEqual(usePage().props._modal.closeURLs, [`${origin}/items`])
 })

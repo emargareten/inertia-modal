@@ -66,7 +66,7 @@ const modalResponse = ({ url, headers }, { base, refreshes = true, shared = {}, 
       _modal: {
         component: 'Items/Show',
         key: isOpen ? headers['x-inertia-modal-key'] : `modal-${++keys}`,
-        redirectURL: base ?? (isDirect ? list : headers['x-inertia-modal-redirect']),
+        baseURL: base ?? list,
         props: { title: path(url) },
         ...(base && { forceBase: true }),
         ...(refreshes && !isOpen && { refreshBackdrop: true }),

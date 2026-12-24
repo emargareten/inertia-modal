@@ -1,4 +1,5 @@
 import { addPage, backdropURL, withoutBackdrop } from './backdrop.js'
+import { closeURLs } from './closeURLs.js'
 import { BACKDROP_HEADER, DIRECT_HEADER } from './modalHeaders.js'
 import { stayAtModal } from './pageRequests.js'
 import { preserveStateWhen } from './preserveOptions.js'
@@ -92,7 +93,7 @@ const needsNewAssets = ({ status, headers }, page) => {
  * Add the modal that turned out to be behind the modal on the screen. Closing leads to it
  * first, and then to the page behind it.
  */
-const addModal = ({ deferredProps, ...page }, { redirectURL, flash }) => {
+const addModal = ({ deferredProps, ...page }, { baseURL, flash }) => {
   const { _modal: modal } = page.props
   const { refresh } = modal
 
@@ -102,19 +103,19 @@ const addModal = ({ deferredProps, ...page }, { redirectURL, flash }) => {
       ...page.props,
       _modal: {
         ...modal,
-        redirectStack: [...modal.redirectStack ?? [], redirectURL],
+        closeURLs: [...closeURLs(modal), baseURL],
         flash: { ...modal.flash, ...flash },
         // The page that a refresh replaces is still on the screen.
-        ...(refresh ? { refresh: { ...refresh, url: redirectURL } } : { backdropURL: redirectURL, openedOver: redirectURL }),
+        ...(refresh ? { refresh: { ...refresh, url: baseURL } } : { backdropURL: baseURL, openedOver: baseURL }),
       },
     },
   }
 }
 
-const isLoop = ({ url, props: { _modal: modal } }, { redirectURL }) => {
-  const urls = [url, modal.redirectURL, ...modal.redirectStack ?? []]
+const isLoop = ({ url, props: { _modal: modal } }, { baseURL }) => {
+  const urls = [url, ...closeURLs(modal)]
 
-  return urls.length > MAX_MODALS || urls.some((other) => isSameURL(other, redirectURL))
+  return urls.length > MAX_MODALS || urls.some((other) => isSameURL(other, baseURL))
 }
 
 /**

@@ -1,5 +1,5 @@
 import { leftOutBy } from './backdrop.js'
-import { BACKDROP_HEADER, REDIRECT_HEADER } from './modalHeaders.js'
+import { BACKDROP_HEADER } from './modalHeaders.js'
 import { rememberNextModal } from './rememberedModal.js'
 import { readLazily } from './response.js'
 import { isSamePath, onThisOrigin } from './url.js'
@@ -48,8 +48,10 @@ export const stayAtModal = (response, url) => {
  * Only the request goes there. For Inertia, the visit and its response stay at the URL in the
  * address bar, the one of the modal. It then cancels the visit when the user leaves the modal,
  * and does not take the response for one that leaves the modal.
+ *
+ * `onResponse()` gets every response, before Inertia does, with the headers of its request.
  */
-export const sendToPages = ({ http, page: currentPage }) => {
+export const sendToPages = ({ http, page: currentPage, onResponse }) => {
   const client = http.getClient()
 
   const read = (data, part) => {
@@ -80,15 +82,17 @@ export const sendToPages = ({ http, page: currentPage }) => {
     return stayAtModal(readLazily(response, () => read(data, part)), part.url)
   }
 
+  const send = async (config) => onResponse(await client.request(config), config.headers ?? {})
+
   const request = async (config) => {
     const { [BACKDROP_HEADER]: part, ...headers } = config.headers ?? {}
 
     if (!part) {
-      return client.request(config).catch((error) => {
+      return send(config).catch((error) => {
         const location = error.response?.headers[LOCATION_HEADER]
 
         // Inertia is about to load this URL in full. It ignores the answer to a prefetch.
-        if (location && headers[REDIRECT_HEADER] && headers.Purpose !== 'prefetch') {
+        if (location && headers['X-Inertia'] && headers.Purpose !== 'prefetch') {
           rememberNextModal(currentPage(), location, headers)
         }
 
@@ -96,15 +100,15 @@ export const sendToPages = ({ http, page: currentPage }) => {
       })
     }
 
-    const send = (url) => client.request({ ...config, url: onThisOrigin(url), headers: { ...headers, ...part.headers } })
+    const load = (url) => send({ ...config, url: onThisOrigin(url), headers: { ...headers, ...part.headers } })
 
     // This is for all of the page, and also takes the answers that Inertia counts as an error.
     if (part.load) {
-      return part.load((url) => send(url).catch((error) => error.response ?? Promise.reject(error)))
+      return part.load((url) => load(url).catch((error) => error.response ?? Promise.reject(error)))
     }
 
     try {
-      return receive(await send(part.url), part)
+      return receive(await load(part.url), part)
     } catch (error) {
       if (error.response) {
         receive(error.response, part)

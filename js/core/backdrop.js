@@ -1,3 +1,4 @@
+import { closeURLs, nextCloseURLs } from './closeURLs.js'
 import { isSameURL, keepFragment } from './url.js'
 
 // What Inertia remembers about the props of a page.
@@ -120,20 +121,8 @@ const isOtherModal = (current, modal) => Boolean(current && modal) && (
  * directly shows over the last of its close URLs.
  */
 export const backdropURL = ({ url, props: { _modal: modal } }) => modal
-  ? modal.backdropURL ?? modal.redirectStack?.at(-1) ?? modal.redirectURL
+  ? modal.backdropURL ?? closeURLs(modal).at(-1)
   : url
-
-/**
- * The URL that the modal closes to. A modal that closes to the page it opened over closes
- * to that page as it is now, which may have been loaded with other data while the modal
- * was open, such as a filter. Other close URLs, such as a previous modal or the base URL of
- * `forceBase()`, stay as they are.
- */
-export const closeURL = ({ redirectURL, backdropURL: onScreen, openedOver, forceBase }) => {
-  return redirectURL && onScreen && openedOver && !forceBase && isSameURL(redirectURL, openedOver)
-    ? new URL(onScreen, window.location.href).href
-    : redirectURL
-}
 
 /**
  * The modal of the page, after the page behind it was loaded from another URL, such as with a
@@ -157,17 +146,17 @@ export const moveBackdrop = (page, url) => ({
  */
 const refreshFor = (page, { _modal: modal, ...shared }) => {
   const refresh = modal?.refreshBackdrop
-    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.redirectURL, backdropURL(page)) ? modal.redirectURL : undefined }
+    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseURL, backdropURL(page)) ? modal.baseURL : undefined }
     : page.props._modal?.refresh
 
   return refresh && { ...refresh, shared: [...new Set([...refresh.shared ?? [], ...Object.keys(shared)])] }
 }
 
 /**
- * Turn the response of a modal into the page on the screen with the modal over it.
- * Changes and returns the response.
+ * Turn the response of a modal into the page on the screen with the modal over it. The headers
+ * are the ones of the visit. Changes and returns the response.
  */
-export const applyBackdrop = (currentPage, response) => {
+export const applyBackdrop = (currentPage, response, headers = {}) => {
   const { _modal: modal } = response.props
   const currentModal = currentPage.props._modal
   const opensOtherModal = isOtherModal(currentModal, modal)
@@ -185,6 +174,7 @@ export const applyBackdrop = (currentPage, response) => {
 
     response.props._modal = {
       ...shown,
+      closeURLs: shown.forceBase ? [shown.baseURL] : nextCloseURLs(currentPage, response.url, headers),
       ...(refresh && { refresh }),
       backdropURL: backdropURL(currentPage),
       openedOver: currentModal?.openedOver ?? backdropURL(currentPage),

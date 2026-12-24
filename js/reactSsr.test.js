@@ -27,7 +27,7 @@ const render = async (url, props = {}, component = 'Page', options = { resolve }
 }
 
 const modalFor = (user) => ({
-  _modal: { component: 'Dialog', key: user, redirectURL: '/items', props: { secret: `secret of ${user}` } },
+  _modal: { component: 'Dialog', key: user, baseURL: '/items', props: { secret: `secret of ${user}` } },
 })
 
 test('a server never renders the modal of another request', async () => {

@@ -32,11 +32,11 @@ const loginPage = () => ({
   version: null,
 })
 
-/**
- * Answers like `Emargareten\InertiaModal\Modal`: echoes the close URLs of the client.
- */
-const modalPage = ({ url, headers }) => {
-  const redirectStack = JSON.parse(headers['x-inertia-modal-redirect-stack'] ?? '[]')
+// Modals only close to this one with `forceBase()`, since they open from a page.
+const baseURL = `${origin}/base`
+
+/** Answers like `Emargareten\InertiaModal\Modal`. */
+const modalPage = ({ url }) => {
   const [, type, id] = relative(url).split('/')
   const component = { broken: 'Broken', crashing: 'Crashing', notes: 'Notes/Show' }[type] ?? 'Items/Show'
 
@@ -48,8 +48,7 @@ const modalPage = ({ url, headers }) => {
       _modal: {
         component,
         key: `key-${server.requests.length}`,
-        redirectURL: headers['x-inertia-modal-redirect'] ?? tab.url,
-        ...(redirectStack.length > 0 ? { redirectStack } : {}),
+        baseURL,
         props: type === 'notes' ? { body: `Note ${id}` } : { title: `Item ${id}` },
       },
     },
@@ -69,7 +68,7 @@ const settingsPage = ({ url, headers }) => ({
     _modal: {
       component: 'Settings',
       key: headers['x-inertia-modal-key'] ?? `key-${server.requests.length}`,
-      redirectURL: headers['x-inertia-modal-redirect'] ?? tab.url,
+      baseURL,
       props: { key: headers['x-inertia-partial-data'] ? 'second' : 'first' },
     },
   },
@@ -91,7 +90,7 @@ const statsPage = ({ url, headers }) => {
       _modal: {
         component: 'Stats',
         key: headers['x-inertia-modal-key'] ?? `key-${server.requests.length}`,
-        redirectURL: headers['x-inertia-modal-redirect'] ?? tab.url,
+        baseURL,
         props: loadsStats ? { stats: { open: 3 } } : {},
       },
     },
