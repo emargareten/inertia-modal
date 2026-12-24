@@ -2,7 +2,9 @@
 
 All notable changes to `inertia-modal` will be documented in this file.
 
-## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v4.4.0...HEAD)
+## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v5.0.0...HEAD)
+
+## [v5.0.0](https://github.com/emargareten/inertia-modal/compare/v4.4.0...v5.0.0) - 2026-12-24
 
 When a modal URL is opened directly, the modal now shows first, and the browser then loads the page behind it. Follow the [upgrade guide](UPGRADE.md) when you come from v4.
 
