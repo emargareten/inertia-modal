@@ -7,10 +7,6 @@
 
 Backend-driven modals for Laravel and Inertia, in Vue and React. A modal has its own route, controller and URL, like any page, but shows on top of the page that the user is on.
 
-![A dialog to add a task, over a list of tasks](.github/screenshot.png)
-
-_The list is at `/tasks`, and the modal has its own URL: `/tasks/create`._
-
 - **The page behind stays as it is.** It keeps its data, scroll position and state when a modal opens, and gets fresh props when the modal closes.
 - **Every modal has a URL.** You can share it, refresh it or open it in a new tab, and the modal shows with its page behind it.
 - **Modals can open from other modals**, and return to them.
