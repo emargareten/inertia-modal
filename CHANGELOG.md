@@ -4,42 +4,40 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v4.4.0...HEAD)
 
+When a modal URL is opened directly, the modal now shows first, and the browser then loads the page behind it. Follow the [upgrade guide](UPGRADE.md) when you come from v4.
+
+### Breaking Changes
+
+- Requires Laravel 12 or 13, and Inertia 3.12 for React.
+- Modals render after the page, outside its layout. Remove `<Modal />` from your layout.
+- In React, `setupModal()` takes the element of the app and returns the one to render.
+- With server-side rendering, the server needs the Vue plugin or React's `setupModal()` as well.
+- `redirect()` of `useModal()` is now `leave()`, and `refreshBackdrop()` is now `refreshPage()`.
+- `baseURL()` is now `baseUrl()`, also as the argument of `assertModal()`. Calls to the old method name still work.
+- The modal is now the `_modal` prop of the page instead of `modal`, so that pages and shared props can use that name.
+- Every modal needs a base URL, also when it is only opened from a page.
+- When a modal URL is opened directly, the response only has the modal, with its component as the page.
+- Props of the page behind an open modal load from the URL of that page, through its own route and middleware. A filter of that page no longer ends up in the URL of the modal.
+- A visit that names props of both the modal and the page behind it loads them in separate requests.
+- `router.reload()` and polling without `only` or `except` no longer load the page behind a modal that uses `refreshPage()`.
+- Removed the plain `inertia-modal` entry. Vue apps import from `inertia-modal/vue`.
+- Removed the `exclude_shared_props` option and the config file, in favor of Inertia's `shareOnce()` for props that rarely change.
+
 ### Added
 
 - A `wrapper` option for the Vue plugin and React's `setupModal()`: a component that renders around the modals, such as with the providers of the layout.
+- `modalData()` without a name stands for all props of the modal, such as in `only: [modalData()]`.
+- `leave()` accepts a plain `false` for `preserveState` and `preserveScroll`, to start the page from scratch or at the top.
 - `assertModalProps()` for tests, which asserts the props of a modal, such as `->assertModalProps(fn (AssertableJson $props) => $props->where('user.id', 1))`.
 - `assertModal()` can check the base URL of every modal, not only of one that is opened directly.
+- The server renders modals that are opened directly, with server-side rendering.
 
 ### Changed
 
-- Modals render after the page, outside its layout. Remove `<Modal />` from your layout, which no longer has to be persistent. Modals don't get what the layout provides anymore: pass that as the `wrapper`.
-  - A modal in a `<Teleport>` or portal needs a target outside the layout, such as `body` or an element in your root template. The layout is not there yet when a modal is opened directly.
-- A modal that is opened directly, such as from a shared link or by a refresh, shows first. The browser then loads its base URL and shows that page behind it, instead of the server rendering both in one response.
-  - The first response has the component of the modal as its page, so the `resolve` callback of `createInertiaApp()` has to find your modals too. Tests that check the page behind a modal have to request the URL of that page.
-  - With server-side rendering, the server renders the modal instead of the page behind it.
-  - When the base URL redirects, the modal stays open over the page it leads to.
-  - A refresh keeps the page that was behind the modal and the modals beneath it, instead of going back to the base URL. So does the full page load after a deploy changed the assets.
-  - When the modal and the page behind it both set a title with `<Head>`, the browser shows the one of the page.
-- `redirect()` of `useModal()` is now `leave()`, and `refreshBackdrop()` is now `refreshPage()`. Both take the same options as before. Change them in your modal components and controllers.
-- `refreshPage()` shows the modal first. The browser then loads the page behind it from its own URL, instead of the server rendering both in one response.
-  - The page keeps its scroll position and state. With `forceBase()`, another page still starts from scratch.
-  - `router.reload()` and polling without `only` no longer load the page again.
-  - When the page fails to load, the modal stays open over the page that was already there.
-- With server-side rendering, the server needs the Vue plugin or React's `setupModal()` as well, such as in `ssr.js`. Without it, Vue renders the whole page again in the browser.
-- In React, `setupModal()` takes the element of the app and returns the one to render: `setupModal(<App {...props} />)` instead of `setupModal({ page: props.initialPage })`. It requires Inertia 3.12.
-- The modal is now the `_modal` prop of the page instead of `modal`, so that pages and shared props can use that name. Change it where your app or its tests use it, such as in `page.props.modal`, `only: ['modal.props']` or `->where('modal.props.user.id', 1)`. `useModal()`, `modalData()` and `assertModal()` work as before. Tests can use `assertModalProps()` instead of the name.
-- The browser alone decides where a modal closes to. The `_modal` prop has the `baseURL` of the modal instead of a `redirectURL` and `redirectStack`, and the `X-Inertia-Modal-Redirect` header has no effect anymore. More than 20 modals can be stacked with the `X-Inertia-Modal-Return` header.
-- Every modal needs a base URL, also when it is only opened from a page. A modal without one now always fails, instead of only when its URL is opened directly.
-- Props of the page behind an open modal load from the URL of that page, through its own route and middleware, instead of through the modal.
-- A filter of the page behind a modal no longer ends up in the URL of the modal, or in the history, unless that URL already has the same parameter. To clear one, send an empty value instead of `undefined`.
-- A visit that names props of both the modal and the page behind it loads them in separate requests. For a form, the props of the page arrive after its `onSuccess` callback runs.
-- A reload with `except` loads the modal, the page behind it or both, depending on whose props it names.
-
-### Removed
-
-- The `exclude_shared_props` option, and with it the config file. Share expensive props with `Inertia::shareOnce()` instead, and delete `config/inertia-modal.php`.
-- The plain `inertia-modal` entry. Vue apps import from `inertia-modal/vue`. With TypeScript, the `paths` of `tsconfig.json` need `inertia-modal/*`.
-- Support for Laravel 11.
+- A modal that is opened directly shows before the page behind it.
+- A refresh keeps the page that was behind the modal and the modals beneath it, instead of going back to the base URL. So does the full page load after a deploy changed the assets.
+- When the base URL of a modal that is opened directly redirects, the modal stays open over the page it leads to.
+- `refreshPage()` keeps the scroll position and state of the page behind the modal.
 
 ### Fixed
 
