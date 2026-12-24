@@ -1,13 +1,14 @@
 import { usePage, router, App, http } from '@inertiajs/vue3';
 import { computed, ref, watch, getCurrentInstance, inject, provide, h, defineAsyncComponent, nextTick, defineComponent, isVNode, cloneVNode, toRaw } from 'vue';
 
-const path = (name) => `_modal.props.${name}`;
+const path = (name) => name === undefined ? '_modal.props' : `_modal.props.${name}`;
 
 /**
- * Get the path of a modal prop, or of several, as Inertia names them in partial visits and
+ * Get the path of a modal prop, of several, or of all without a name, as Inertia names them in partial visits and
  * in the `data` of its components, since the modal is a prop of the page behind it.
  *
  * @example router.reload({ only: [modalData('stats')] })
+ * @example form.post('/users', { only: [modalData()] })
  * @example <Deferred :data="modalData(['stats', 'history'])">
  */
 const modalData = (names) => Array.isArray(names) ? names.map(path) : path(names);
@@ -2472,6 +2473,12 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
 };
 
 /**
+ * Turn a plain `false` into a callback. Inertia also uses `false` when a visit does not have
+ * the option, which is why visits that close a modal keep the page then.
+ */
+const explicitFalse = (options, name) => options[name] === false && { [name]: () => false };
+
+/**
  * Decide when the modal of the page shows, apart from how a framework renders it. The
  * framework calls `update()` whenever the modal of the page changes.
  *
@@ -2556,6 +2563,8 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
 
     router.visit(url, dropModal(url, {
       ...options,
+      ...explicitFalse(options, 'preserveState'),
+      ...explicitFalse(options, 'preserveScroll'),
       headers: { ...options.headers, [CLOSE_HEADER]: 'true' },
       onFinish: (visit) => {
         visit.interrupted ? afterInterruption(() => reopen(key)) : reopen(key);

@@ -1493,6 +1493,18 @@ test('opening and closing a modal can still reset the page', async () => {
   assert.equal(await countMounts(() => close({ preserveState })), 1)
 })
 
+test('leave() accepts a plain `false` to reset the page and its scroll position', async () => {
+  await visit(item)
+  assert.equal(await countMounts(() => close({ preserveState: false })), 1)
+
+  // Without the option, also when it is undefined, the page stays.
+  await visit(item)
+  assert.equal(await countMounts(() => close({ preserveState: undefined })), 0)
+
+  await visit(item)
+  assert.deepEqual(await tab.scrolledTo(() => close({ preserveScroll: false })), [[0, 0]])
+})
+
 // `infiniteScroll.test.js` covers lists that loaded more than the response has.
 test('closing a modal starts infinite scroll over', async () => {
   const scrollProps = { items: { pageName: 'page', previousPage: null, nextPage: 2, currentPage: 1, reset: false } }

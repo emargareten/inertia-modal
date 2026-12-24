@@ -1,6 +1,6 @@
 <script setup>
 import { Head, useForm } from '@inertiajs/vue3'
-import { useModal } from 'inertia-modal/vue'
+import { modalData, useModal } from 'inertia-modal/vue'
 import ModalDialog from '../../Components/ModalDialog.vue'
 import TaskFields from '../../Components/TaskFields.vue'
 
@@ -11,7 +11,7 @@ const form = useForm({ title: '', description: '', assignee_id: null })
 
 // Only loads the props of the modal, so that it stays mounted and can animate out. The
 // page behind it gets the new task when the modal has closed.
-const save = () => form.post('/tasks', { only: ['_modal.props'], onSuccess: close })
+const save = () => form.post('/tasks', { only: [modalData()], onSuccess: close })
 </script>
 
 <template>

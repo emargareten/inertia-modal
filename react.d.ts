@@ -17,8 +17,9 @@ export function setupModal(app: ReactElement, options?: ModalSetupOptions): Reac
 
 /**
  * Get the path of a modal prop, or of several, for partial visits and Inertia's components.
+ * Without a name, it stands for all props of the modal.
  */
-export function modalData(name: string): string
+export function modalData(name?: string): string
 export function modalData(names: string[]): string[]
 
 export function useModal(): {
