@@ -1,7 +1,8 @@
 import { applyBackdrop, backdropURL, forgetNewModals, leaveOutModal, leftOutBy, moveBackdrop, takeNewModal } from './backdrop.js'
 import { createBackdropLoader } from './backdropLoader.js'
+import { closeURL } from './closeURLs.js'
 import { createInfiniteScroll } from './infiniteScroll.js'
-import { RELOAD_HEADER } from './modalHeaders.js'
+import { REDIRECT_HEADER, RELOAD_HEADER } from './modalHeaders.js'
 import { trackEntry } from './modalHistory.js'
 import { giveKey, reloadsModal } from './modalKey.js'
 import { createPageProps, followBackdrop, rememberLoaded } from './pageProps.js'
@@ -11,7 +12,7 @@ import { preserveByDefault, whenAnswered } from './preserveOptions.js'
 import { rememberModal } from './rememberedModal.js'
 import { loadModal } from './resolver.js'
 import { parse, readLazily } from './response.js'
-import { isSamePath, isSameURL } from './url.js'
+import { isSamePath, isSameURL, onThisOrigin } from './url.js'
 
 /**
  * Whether the user still sees the page that a response was for. The page behind a modal that
@@ -48,6 +49,11 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
     }
 
     const onAnswer = pageProps.request(visit)
+    const modal = currentPage()?.props._modal
+
+    if (modal && visit.method !== 'get') {
+      visit.headers[REDIRECT_HEADER] = onThisOrigin(closeURL(modal))
+    }
 
     if (reloadsModal(visit, currentPage())) {
       visit.headers[RELOAD_HEADER] = 'true'

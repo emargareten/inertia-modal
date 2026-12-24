@@ -258,6 +258,29 @@ test('a base URL that is a modal itself is there when the modal on top closes', 
   assert.equal(tab.url, list)
 })
 
+test('a base URL that is a modal itself gets its own page when the modal on top closes before it is there', async () => {
+  const task = `${origin}/tasks/5`
+  const answer = (request) => modalResponse(request, { refreshes: false })
+
+  await startAt(people)
+  responses[task] = (request) => modalResponse(request, { base: item })
+  responses[item] = answer
+  const release = holdBack(item)
+
+  await visit(task)
+  responses[item] = answer
+  await close()
+  await release()
+
+  assert.equal(shows(), '<p>items v2</p><dialog>/items/1</dialog>')
+  assert.deepEqual(requested(), ['/tasks/5', '/items/1', '/items/1', '/items'])
+
+  await close()
+
+  assert.equal(shows(), '<p>items v3</p>')
+  assert.equal(tab.url, list)
+})
+
 test('flash data shows once, and stays when the same page loads again', async () => {
   const { heard, stop } = listen('flash')
 

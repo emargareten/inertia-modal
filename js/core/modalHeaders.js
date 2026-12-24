@@ -13,5 +13,8 @@ export const MERGE_INTENT_HEADER = 'X-Inertia-Infinite-Scroll-Merge-Intent'
 // writes it in.
 export const RETURN_HEADER = 'x-inertia-modal-return'
 
+// Tells the server where the modal on the screen closes to, for when it has nothing left to show.
+export const REDIRECT_HEADER = 'X-Inertia-Modal-Redirect'
+
 // Tells that a visit loads the modal on the screen again.
 export const RELOAD_HEADER = 'X-Inertia-Modal-Reload'

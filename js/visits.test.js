@@ -176,6 +176,50 @@ test('modals opened with the return header close one at a time', async () => {
   assert.ok(!currentPage().props._modal)
 })
 
+test('what a modal sends tells the server where the modal closes to', async () => {
+  const headers = { 'X-App': 'yes' }
+  const sent = async (method) => {
+    await visit(tab.url, { method, headers })
+
+    return server.requests.at(-1).headers['x-inertia-modal-redirect']
+  }
+
+  assert.equal(await sent('delete'), undefined)
+
+  await visit(item)
+  assert.equal(await sent('delete'), list)
+  assert.equal(await sent('put'), list)
+  assert.equal(await sent('get'), undefined)
+
+  await visit(task, { headers: returnHere })
+  assert.equal(await sent('post'), item)
+
+  // The page behind it was filtered since.
+  await close()
+  await visit(list)
+  await visit(item)
+  server.respond = partOfList
+  await reload({ data: { status: 'closed' }, only: ['items'] })
+  server.respond = respond
+  assert.equal(await sent('delete'), `${origin}/items?status=closed`)
+
+  // The app may use the same headers for other visits.
+  assert.deepEqual(headers, { 'X-App': 'yes' })
+})
+
+test('what a modal sends has a base URL that a header can hold, at the address of the browser', async () => {
+  server.respond = (request) => modalPage(request, {
+    props: { errors: {}, _modal: { component: 'Dialog', baseUrl: 'http://internal.test/פריטים?status=open#top', forceBase: true, props: {} } },
+  })
+  await visit(item)
+  await visit(item, { method: 'delete' })
+
+  assert.equal(
+    server.requests.at(-1).headers['x-inertia-modal-redirect'],
+    `${origin}/${encodeURIComponent('פריטים')}?status=open`,
+  )
+})
+
 test('the close URLs survive browser back and forward', async () => {
   await visit(item)
   await visit(task, { headers: returnHere })
@@ -192,6 +236,34 @@ test('the close URLs survive browser back and forward', async () => {
 
   await close()
   assert.equal(tab.url, list)
+})
+
+test('a modal that loads in full stays over the page only when the assets have changed', async () => {
+  const behind = async (location, options, version) => {
+    window.sessionStorage.removeItem('inertia-modal-next')
+    tab.loaded.length = 0
+    server.respond = () => ({
+      status: 409,
+      headers: { 'x-inertia-location': location, ...(version && { 'x-inertia-version': version }) },
+    })
+    await visit(options.url ?? task, options)
+
+    assert.deepEqual(tab.loaded, [location])
+
+    return JSON.parse(window.sessionStorage.getItem('inertia-modal-next'))?.backdropURL
+  }
+
+  assert.equal(await behind(task, {}, 'new'), relative(list))
+  // The server redirected to the modal first.
+  assert.equal(await behind(task, { url: `${origin}/items`, method: 'post' }, 'new'), relative(list))
+  // Before inertia-laravel 3.2.
+  assert.equal(await behind(task, {}), relative(list))
+  assert.equal(await behind(`${task}?tags%5B0%5D=1`, { url: `${task}?tags[]=1` }), relative(list))
+
+  // With `Inertia::location()`, such as after logging in.
+  assert.equal(await behind(task, { url: `${origin}/login`, method: 'post' }), undefined)
+  assert.equal(await behind(task, { url: task, method: 'post' }), undefined)
+  assert.equal(await behind(task, { url: `${origin}/latest` }), undefined)
 })
 
 test('going back after closing a modal skips the modal', async () => {

@@ -38,6 +38,7 @@ When a modal URL is opened directly, the modal now shows first, and the browser 
 - A refresh keeps the page that was behind the modal and the modals beneath it, instead of going back to the base URL. So does the full page load after a deploy changed the assets.
 - When the base URL of a modal that is opened directly redirects, the modal stays open over the page it leads to.
 - `refreshPage()` keeps the scroll position and state of the page behind the modal.
+- The browser only sends the `X-Inertia-Modal-Redirect` header, with the URL that the modal closes to, while a modal is open and in requests other than `GET`.
 
 ### Fixed
 

@@ -28,6 +28,9 @@ const MERGE_INTENT_HEADER = 'X-Inertia-Infinite-Scroll-Merge-Intent';
 // writes it in.
 const RETURN_HEADER = 'x-inertia-modal-return';
 
+// Tells the server where the modal on the screen closes to, for when it has nothing left to show.
+const REDIRECT_HEADER = 'X-Inertia-Modal-Redirect';
+
 // Tells that a visit loads the modal on the screen again.
 const RELOAD_HEADER = 'X-Inertia-Modal-Reload';
 
@@ -440,13 +443,18 @@ const applyBackdrop = (currentPage, response, headers = {}) => {
 
   if (modal || currentModal) {
     const { refreshPage, ...shown } = modal ?? currentModal;
+    const urls = nextCloseURLs(currentPage, response.url, headers);
+
+    // The page that is still on its way turned out to be this modal, which has its own page.
+    const isAwaited = urls.length === 0;
+    const ownPage = isAwaited && currentModal?.direct ? shown.baseUrl : undefined;
 
     response.props._modal = {
       ...shown,
-      closeURLs: shown.forceBase ? [shown.baseUrl] : nextCloseURLs(currentPage, response.url, headers),
-      ...(refresh && { refresh }),
-      backdropURL: backdropURL(currentPage),
-      openedOver: currentModal?.openedOver ?? backdropURL(currentPage),
+      closeURLs: shown.forceBase ? [shown.baseUrl] : urls,
+      ...(refresh && { refresh: isAwaited && refresh.url ? { ...refresh, url: shown.baseUrl } : refresh }),
+      backdropURL: ownPage ?? backdropURL(currentPage),
+      openedOver: ownPage ?? currentModal?.openedOver ?? backdropURL(currentPage),
     };
   }
 
@@ -889,6 +897,20 @@ const stayAtModal = (response, url) => {
 };
 
 /**
+ * Whether the server asks to load the URL of a request in full since the assets of the app changed.
+ * An app may also lead to any URL that way, such as after logging in. Only older versions of
+ * inertia-laravel don't tell the new version of the assets. Laravel may write the parameters of the
+ * URL in another way than the browser.
+ */
+const hasNewAssets = ({ headers }, { method, url }, page) => {
+  const version = headers['x-inertia-version'];
+
+  return version
+    ? version !== page?.version
+    : method === 'get' && isSamePath(onThisOrigin(headers[LOCATION_HEADER]), url)
+};
+
+/**
  * Have the requests for props of the page behind a modal go to the URL of that page. They hold
  * it in a header, with anything else to know about the request, which does not leave the browser.
  *
@@ -941,11 +963,12 @@ const sendToPages = ({ http, page: currentPage, onResponse }) => {
 
     if (!part) {
       return send(config).catch((error) => {
+        const page = currentPage();
         const location = error.response?.headers[LOCATION_HEADER];
 
         // Inertia is about to load this URL in full. It ignores the answer to a prefetch.
-        if (location && headers['X-Inertia'] && headers.Purpose !== 'prefetch') {
-          rememberNextModal(currentPage(), location, headers);
+        if (location && headers['X-Inertia'] && headers.Purpose !== 'prefetch' && hasNewAssets(error.response, config, page)) {
+          rememberNextModal(page, location, headers);
         }
 
         throw error
@@ -2376,6 +2399,11 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
     }
 
     const onAnswer = pageProps.request(visit);
+    const modal = currentPage()?.props._modal;
+
+    if (modal && visit.method !== 'get') {
+      visit.headers[REDIRECT_HEADER] = onThisOrigin(closeURL(modal));
+    }
 
     if (reloadsModal(visit, currentPage())) {
       visit.headers[RELOAD_HEADER] = 'true';
