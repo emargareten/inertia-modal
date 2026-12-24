@@ -615,7 +615,8 @@ const hasErrors = (page) => Object.keys(page.props.errors ?? {}).length > 0;
  * `currentPage()` gives the page on the screen.
  */
 const preserveByDefault = (visit, currentPage) => {
-  const { preserveScroll, preserveState } = visit;
+  // Older versions of Inertia keep options that are undefined.
+  const { preserveScroll = false, preserveState = false } = visit;
 
   if (preserveScroll === false) {
     visit.preserveScroll = (page) => keepsCurrentPage(page, currentPage());
