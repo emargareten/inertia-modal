@@ -3,6 +3,12 @@ import { CLOSE_HEADER } from './modalHeaders.js'
 import { dropModal } from './modalHistory.js'
 
 /**
+ * Turn a plain `false` into a callback. Inertia also uses `false` when a visit does not have
+ * the option, which is why visits that close a modal keep the page then.
+ */
+const explicitFalse = (options, name) => options[name] === false && { [name]: () => false }
+
+/**
  * Decide when the modal of the page shows, apart from how a framework renders it. The
  * framework calls `update()` whenever the modal of the page changes.
  *
@@ -87,6 +93,8 @@ export const createModalController = ({ router, modal, render, show, afterRender
 
     router.visit(url, dropModal(url, {
       ...options,
+      ...explicitFalse(options, 'preserveState'),
+      ...explicitFalse(options, 'preserveScroll'),
       headers: { ...options.headers, [CLOSE_HEADER]: 'true' },
       onFinish: (visit) => {
         visit.interrupted ? afterInterruption(() => reopen(key)) : reopen(key)

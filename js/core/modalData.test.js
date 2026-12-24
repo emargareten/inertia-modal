@@ -7,6 +7,10 @@ test('the path of a modal prop', () => {
   assert.equal(modalData('user.name'), '_modal.props.user.name')
 })
 
+test('the path of all modal props', () => {
+  assert.equal(modalData(), '_modal.props')
+})
+
 test('the paths of several modal props', () => {
   assert.deepEqual(modalData(['stats', 'history']), ['_modal.props.stats', '_modal.props.history'])
   assert.deepEqual(modalData([]), [])

@@ -47,13 +47,13 @@ const page = (component, url, props = {}, rest = {}) => ({
 
 let keys = 0
 
-/** The page that a server renders for the URL of a modal that is opened directly. */
-const directPage = (url, { baseURL = list, props = {}, shared = {}, flash, ...rest } = {}) => page('Items/Show', url, {
+/** The first page when a modal is opened directly, with the key that it gets before the app mounts. */
+const directPage = (url, { baseUrl = list, props = {}, shared = {}, flash, ...rest } = {}) => page('Items/Show', url, {
   ...shared,
   _modal: {
     component: 'Items/Show',
     key: `modal-${++keys}`,
-    baseURL,
+    baseUrl,
     props: { title: path(url), ...props },
     direct: true,
     ...(flash && { flash }),
@@ -61,13 +61,12 @@ const directPage = (url, { baseURL = list, props = {}, shared = {}, flash, ...re
 }, rest)
 
 /** The response for a modal that opens from a page. */
-const modalResponse = ({ url, headers }, rest = {}) => ({
+const modalResponse = ({ url }, rest = {}) => ({
   header: 'x-inertia-modal',
   ...page('Items/Show', url, {
     _modal: {
       component: 'Items/Show',
-      key: headers['x-inertia-modal-reload'] ? headers['x-inertia-modal-key'] : `modal-${++keys}`,
-      baseURL: list,
+      baseUrl: list,
       props: { title: path(url) },
     },
   }),
@@ -77,7 +76,7 @@ const modalResponse = ({ url, headers }, rest = {}) => ({
 /** The response with only some props of the modal, such as its deferred ones. */
 const partialResponse = ({ url, headers }, props) => ({
   header: 'x-inertia-modal',
-  ...page(headers['x-inertia-partial-component'], url, { _modal: { component: 'Items/Show', baseURL: list, props } }),
+  ...page(headers['x-inertia-partial-component'], url, { _modal: { component: 'Items/Show', baseUrl: list, props } }),
 })
 
 let responses
@@ -154,7 +153,6 @@ test('a modal that is opened directly shows first, and the page behind it once t
   const [{ headers }] = server.requests.filter(({ url }) => url === list)
 
   assert.equal(headers['x-inertia-modal-direct'], 'true')
-  assert.equal(headers['x-inertia-modal-redirect'], undefined)
   assert.equal(headers['x-inertia-modal-backdrop'], undefined)
 
   // Going back to the modal shows both at once.
@@ -353,8 +351,6 @@ test('validation errors do not lose the props that the modal was already loading
 
     const response = modalResponse(request)
 
-    // The server keeps the key when there are errors.
-    response.props._modal.key = request.headers['x-inertia-modal-key']
     response.props.errors = { title: 'Required' }
 
     return response
@@ -569,7 +565,7 @@ test('a page behind the modal that redirects to a fragment shows behind the moda
   // A relative URL is relative to the page that redirects.
   responses[`${origin}/admin/list`] = redirectTo('people#staff')
   responses[`${origin}/admin/people`] = () => page('People', `${origin}/admin/people`)
-  await open(item, { baseURL: `${origin}/admin/list` })
+  await open(item, { baseUrl: `${origin}/admin/list` })
 
   assert.equal(requested().at(-1), '/admin/people')
   assert.equal(shows(), '<p>people</p><dialog>/items/1</dialog>')
@@ -584,8 +580,16 @@ test('a page behind the modal that redirects to a fragment shows behind the moda
   }
 })
 
+test('the page behind the modal loads from the origin of the browser', async () => {
+  // The server is behind a proxy.
+  await open(item, { baseUrl: 'http://internal:8080/items' })
+
+  assert.equal(shows(), '<main><p>items A B</p></main><dialog>/items/1</dialog>')
+  assert.deepEqual(server.requests.map(({ url }) => url), [list])
+})
+
 test('the modal closes to the fragment of its base URL', async () => {
-  await open(item, { baseURL: `${list}#archive` })
+  await open(item, { baseUrl: `${list}#archive` })
 
   assert.equal(shows(), '<main><p>items A B</p></main><dialog>/items/1</dialog>')
 
@@ -597,7 +601,7 @@ test('the modal closes to the fragment of its base URL', async () => {
   // Also after a part of the page loaded again, with or without a filter.
   for (const [data, url] of [[{}, `${list}#archive`], [{ filter: 'done' }, `${list}?filter=done#archive`]]) {
     responses[list] = (request) => page('Items/Index', request.url, { items: 'A B' })
-    await open(item, { baseURL: `${list}#archive` })
+    await open(item, { baseUrl: `${list}#archive` })
     router.reload({ only: ['items'], data })
     await settle()
     current.leave()
@@ -667,7 +671,7 @@ test('a modal that is the page behind another one is there when that closes', as
 
   responses[item] = (request) => request.headers['x-inertia-modal-direct'] ? directPage(item, { flash: { message: 'Seen' } }) : modalResponse(request)
 
-  await open(task, { baseURL: item })
+  await open(task, { baseUrl: item })
 
   assert.equal(shows(), '<main><p>items A B</p>Seen</main><dialog>/tasks/5</dialog>')
   assert.deepEqual(requested(), ['/items/1', '/items'])
@@ -690,10 +694,10 @@ test('modals that have each other as the page behind them stop loading', async (
   const report = console.error
 
   console.error = (error) => errors.push(error)
-  responses[item] = () => directPage(item, { baseURL: `${origin}/tasks/5` })
+  responses[item] = () => directPage(item, { baseUrl: `${origin}/tasks/5` })
 
   try {
-    await open(`${origin}/tasks/5`, { baseURL: item })
+    await open(`${origin}/tasks/5`, { baseUrl: item })
   } finally {
     console.error = report
   }

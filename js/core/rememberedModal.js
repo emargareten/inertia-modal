@@ -1,5 +1,6 @@
 import { backdropURL } from './backdrop.js'
 import { closeURLs, nextCloseURLs } from './closeURLs.js'
+import { newKey } from './modalKey.js'
 import { readStored, store } from './storage.js'
 import { isSamePath, isSameURL, onThisOrigin } from './url.js'
 
@@ -77,21 +78,26 @@ const takeRemembered = () => {
 }
 
 /**
- * Give the modal of the first page the URLs that it had before the browser loaded it in full.
- * Changes the page, so call this before the app mounts: a modal may close as soon as it does.
+ * Give the modal of the first page a key, and the URLs that it had before the browser loaded it in
+ * full. Changes the page, so call this before the app mounts: a modal may close as soon as it does.
  */
 export const restoreModal = (page) => {
   const remembered = takeRemembered()
-  const { _modal: modal } = page.props
 
-  if (!remembered || !modal?.direct || modal.backdropURL) {
+  if (!page.props._modal?.direct || page.props._modal.key) {
+    return
+  }
+
+  const modal = page.props._modal = { ...page.props._modal, key: newKey() }
+
+  if (!remembered) {
     return
   }
 
   const { closeURLs: urls, backdropURL, openedOver, isOther } = remembered
 
   // This modal always shows its base page, while it did not open yet, or that page failed.
-  if (modal.forceBase && modal.refreshPage && (isOther || !isSamePath(backdropURL, modal.baseURL))) {
+  if (modal.forceBase && modal.refreshPage && (isOther || !isSamePath(backdropURL, modal.baseUrl))) {
     return
   }
 

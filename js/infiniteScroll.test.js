@@ -63,8 +63,7 @@ const modalPage = ({ url, headers }) => ({
     errors: {},
     _modal: {
       component: 'Items/Show',
-      key: `key-${server.requests.length}`,
-      baseURL: `${origin}/base`,
+      baseUrl: `${origin}/base`,
       props: {},
     },
   },

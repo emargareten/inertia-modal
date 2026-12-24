@@ -57,8 +57,7 @@ server.respond = ({ url, headers }) => ({ [list]: page('Items/Index', url), [log
     errors: {},
     _modal: {
       component: 'Items/Show',
-      key: url,
-      baseURL: `${origin}/base`,
+      baseUrl: `${origin}/base`,
       props: { title: url.split('/').at(-1) },
     },
   },

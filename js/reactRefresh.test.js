@@ -13,14 +13,14 @@ window.history.replaceState(null, '', '/tasks/5')
 // Its own app, which starts with the refresh. Inertia looks for a browser while it loads, so it
 // comes after the fake one.
 const { App, createInertiaApp } = await import('@inertiajs/react')
-const { createElement: h, useEffect } = await import('react')
+const { createElement: h, useLayoutEffect } = await import('react')
 const { setupModal, useModal } = await import('./react/index.js')
 const { root, shows } = await import('./testing/reactRenderer.js')
 
 const Task = () => {
   const { leave } = useModal()
 
-  useEffect(() => leave(), [])
+  useLayoutEffect(() => leave(), [])
 
   return h('dialog', null, 'Task 5')
 }
@@ -37,7 +37,7 @@ test('a modal that closes as soon as it mounts leads to the page from before a r
   await createInertiaApp({
     page: {
       component: 'Task',
-      props: { errors: {}, _modal: { component: 'Task', key: 'fresh', baseURL: `${origin}/projects`, props: {}, direct: true } },
+      props: { errors: {}, _modal: { component: 'Task', baseUrl: `${origin}/projects`, props: {}, direct: true } },
       url: '/tasks/5',
       version: null,
     },

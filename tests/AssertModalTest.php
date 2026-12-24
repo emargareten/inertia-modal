@@ -27,7 +27,7 @@ class AssertModalTest extends TestCase
             ->assertModal()
             ->assertModal('Posts/Show')
             ->assertModal('Posts/Show', route('posts.index'))
-            ->assertModal(baseURL: route('posts.index'))
+            ->assertModal(baseUrl: route('posts.index'))
             ->assertSuccessful();
     }
 
@@ -40,7 +40,7 @@ class AssertModalTest extends TestCase
     public function test_it_ignores_a_trailing_slash_in_the_base_url()
     {
         Route::middleware([StartSession::class, Middleware::class])
-            ->get('home-modal', fn () => Inertia::modal('Posts/Show')->baseURL('http://localhost/'));
+            ->get('home-modal', fn () => Inertia::modal('Posts/Show')->baseUrl('http://localhost/'));
 
         $this->get('home-modal')->assertModal('Posts/Show', '/');
     }
@@ -129,7 +129,7 @@ class AssertModalTest extends TestCase
         config()->set('inertia.preserve_big_integers', true);
 
         Route::middleware([StartSession::class, Middleware::class])
-            ->get('big', fn () => Inertia::modal('Posts/Show', ['id' => PHP_INT_MAX, 'ids' => [-PHP_INT_MAX, 1]])->baseURL('/'));
+            ->get('big', fn () => Inertia::modal('Posts/Show', ['id' => PHP_INT_MAX, 'ids' => [-PHP_INT_MAX, 1]])->baseUrl('/'));
 
         $assertProps = fn (AssertableJson $props) => $props->where('id', PHP_INT_MAX)->where('ids', [-PHP_INT_MAX, 1]);
 

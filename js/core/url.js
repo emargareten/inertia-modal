@@ -12,13 +12,23 @@ const comparable = (url) => {
 export const isSameURL = (url, otherURL) => comparable(url) === comparable(otherURL)
 
 /**
- * Compare the paths of two URLs of the app.
+ * The path of a URL as Laravel routes it. A link may encode other characters than `route()` does,
+ * such as the `@` of an email address, or end with a slash.
  */
-export const isSamePath = (url, otherURL) => {
-  const [path, otherPath] = [url, otherURL].map((href) => new URL(href, window.location.href).pathname)
+const routePath = (url) => new URL(url, window.location.href).pathname
+  .replace(/(%[\da-f]{2})+/gi, (encoded) => {
+    try {
+      return decodeURIComponent(encoded)
+    } catch {
+      return encoded
+    }
+  })
+  .replace(/\/+$/, '')
 
-  return path === otherPath
-}
+/**
+ * Whether two URLs of the app have the same path.
+ */
+export const isSamePath = (url, otherURL) => routePath(url) === routePath(otherURL)
 
 /**
  * Give a URL that the server answered with the fragment of the URL that was requested, which the

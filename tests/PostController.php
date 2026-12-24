@@ -30,12 +30,6 @@ class PostController
             ->refreshPage();
     }
 
-    public function urlResolver(Post $post)
-    {
-        return Inertia::modal('Posts/Show', ['post' => $post])
-            ->baseRoute('posts.url-resolver');
-    }
-
     public function enum(Post $post)
     {
         return Inertia::modal(PostComponent::Show, ['post' => $post])->baseRoute('posts.index');

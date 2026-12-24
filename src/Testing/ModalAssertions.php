@@ -19,7 +19,7 @@ class ModalAssertions
      * Assert that the response shows a modal, optionally with the given component and
      * base URL.
      */
-    public static function assertShowsModal(TestResponse $response, ?string $component = null, ?string $baseURL = null): void
+    public static function assertShowsModal(TestResponse $response, ?string $component = null, ?string $baseUrl = null): void
     {
         $modal = self::modal($response);
 
@@ -27,12 +27,12 @@ class ModalAssertions
             PHPUnit::assertSame($component, $modal['component'], 'Unexpected modal component.');
         }
 
-        if ($baseURL !== null) {
+        if ($baseUrl !== null) {
             $urls = self::urlGenerator($response);
 
             PHPUnit::assertSame(
-                self::normalizeURL($urls, $baseURL),
-                self::normalizeURL($urls, $modal['baseURL']),
+                self::normalizeURL($urls, $baseUrl),
+                self::normalizeURL($urls, $modal['baseUrl']),
                 'Unexpected modal base URL.'
             );
         }

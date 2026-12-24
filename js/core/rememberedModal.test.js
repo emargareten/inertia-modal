@@ -11,7 +11,7 @@ const task = {
   props: {
     _modal: {
       component: 'Task',
-      baseURL: url('/projects'),
+      baseUrl: url('/projects'),
       closeURLs: [url('/items/1'), url('/items')],
       backdropURL: '/items?filter=done',
       openedOver: '/items',
@@ -19,7 +19,7 @@ const task = {
   },
 }
 
-const fresh = { component: 'Task', key: 'fresh', baseURL: url('/projects'), direct: true }
+const fresh = { component: 'Task', baseUrl: url('/projects'), direct: true }
 
 /** What the modal gets when the browser loads the URL, where the server only knows its base URL. */
 const load = (path, modal = fresh) => {
@@ -39,7 +39,7 @@ const open = (page) => {
   rememberModal(page)
 }
 
-const { component, baseURL, ...remembered } = task.props._modal
+const { component, baseUrl, ...remembered } = task.props._modal
 const unknown = { closeURLs: undefined, backdropURL: undefined, openedOver: undefined }
 
 test('a modal keeps what is behind it when the browser loads it again', () => {
@@ -57,17 +57,17 @@ test('a modal keeps what is behind it when the browser loads it again', () => {
   const forced = { ...fresh, forceBase: true, refreshPage: true }
 
   assert.deepEqual(load('/tasks/5', forced), unknown)
-  assert.equal(load('/tasks/5', { ...forced, baseURL: url('/items') }).backdropURL, '/items?filter=done')
+  assert.equal(load('/tasks/5', { ...forced, baseUrl: url('/items') }).backdropURL, '/items?filter=done')
   assert.deepEqual(load('/tasks/5', { ...fresh, refreshPage: true }), remembered)
 
   // The page behind it is about to make way for the base page.
   open({ ...task, props: { _modal: { ...task.props._modal, refresh: { key: 'task', url: url('/items?filter=new') } } } })
-  assert.equal(load('/tasks/5', { ...forced, baseURL: url('/items?filter=new') }).backdropURL, url('/items?filter=new'))
+  assert.equal(load('/tasks/5', { ...forced, baseUrl: url('/items?filter=new') }).backdropURL, url('/items?filter=new'))
   open(task)
 
-  // Now a page without a modal, or one from the history, which has these itself.
+  // Now a page without a modal, or one that already got these.
   assert.equal(load('/tasks/5', null).closeURLs, undefined)
-  assert.equal(load('/tasks/5', { ...fresh, backdropURL: '/people' }).backdropURL, '/people')
+  assert.equal(load('/tasks/5', { ...fresh, key: 'fresh', backdropURL: '/people' }).backdropURL, '/people')
 
   open({ url: '/items', props: {} })
   assert.deepEqual(load('/tasks/5'), unknown)
@@ -101,7 +101,7 @@ test('a modal that is about to load in full gets its own base page with `refresh
   const next = (page) => {
     rememberNextModal(page, url('/tasks/5'), {})
 
-    return load('/tasks/5', { ...fresh, baseURL: url('/items?filter=new'), forceBase: true, refreshPage: true }).backdropURL
+    return load('/tasks/5', { ...fresh, baseUrl: url('/items?filter=new'), forceBase: true, refreshPage: true }).backdropURL
   }
 
   assert.equal(next({ url: '/items?filter=old', props: {} }), undefined)

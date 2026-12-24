@@ -11,7 +11,7 @@ const pageWithModal = (overrides = {}) => ({
     _modal: {
       key: 'modal-1',
       component: 'Posts/Show',
-      baseURL: '/posts',
+      baseUrl: '/posts',
       props: { comments: [{ id: 1 }] },
     },
   },
@@ -25,7 +25,7 @@ const modalResponse = (overrides = {}) => ({
     _modal: {
       key: 'modal-2',
       component: 'Posts/Show',
-      baseURL: '/posts',
+      baseUrl: '/posts',
       props: { comments: [{ id: 2 }] },
     },
   },
@@ -52,13 +52,6 @@ test('the props of a new modal are not merged into those of the previous one', (
   const page = applyBackdrop(pageWithModal(), modalResponse({ mergeProps: ['_modal.props.comments'] }))
 
   assert.deepEqual(page.mergeProps, [])
-})
-
-test('the props of a modal that shows validation errors instead of another one are not merged', () => {
-  const response = modalResponse({ mergeProps: ['_modal.props.comments'] })
-  Object.assign(response.props._modal, { key: 'modal-1', component: 'Posts/Edit' })
-
-  assert.deepEqual(applyBackdrop(pageWithModal(), response).mergeProps, [])
 })
 
 test('a partial reload of the same modal merges its props', () => {
@@ -166,6 +159,6 @@ test('modals remember the URL of the page beneath them', () => {
 test('the page beneath a modal that opened directly is the last close URL', () => {
   const page = (modal) => ({ url: '/posts/1', props: { _modal: modal } })
 
-  assert.equal(backdropURL(page({ baseURL: '/posts' })), '/posts')
-  assert.equal(backdropURL(page({ baseURL: '/posts/2', closeURLs: ['/posts/2', '/posts'] })), '/posts')
+  assert.equal(backdropURL(page({ baseUrl: '/posts' })), '/posts')
+  assert.equal(backdropURL(page({ baseUrl: '/posts/2', closeURLs: ['/posts/2', '/posts'] })), '/posts')
 })

@@ -33,7 +33,7 @@ const loginPage = () => ({
 })
 
 // Modals only close to this one with `forceBase()`, since they open from a page.
-const baseURL = `${origin}/base`
+const baseUrl = `${origin}/base`
 
 /** Answers like `Emargareten\InertiaModal\Modal`. */
 const modalPage = ({ url }) => {
@@ -47,8 +47,7 @@ const modalPage = ({ url }) => {
       errors: {},
       _modal: {
         component,
-        key: `key-${server.requests.length}`,
-        baseURL,
+        baseUrl,
         props: type === 'notes' ? { body: `Note ${id}` } : { title: `Item ${id}` },
       },
     },
@@ -62,13 +61,12 @@ const modalPage = ({ url }) => {
  */
 const settingsPage = ({ url, headers }) => ({
   header: 'x-inertia-modal',
-  component: 'Settings',
+  component: headers['x-inertia-partial-component'] ?? 'Settings',
   props: {
     errors: {},
     _modal: {
       component: 'Settings',
-      key: headers['x-inertia-modal-key'] ?? `key-${server.requests.length}`,
-      baseURL,
+      baseUrl,
       props: { key: headers['x-inertia-partial-data'] ? 'second' : 'first' },
     },
   },
@@ -84,13 +82,12 @@ const statsPage = ({ url, headers }) => {
 
   return {
     header: 'x-inertia-modal',
-    component: 'Stats',
+    component: headers['x-inertia-partial-component'] ?? 'Stats',
     props: {
       errors: {},
       _modal: {
         component: 'Stats',
-        key: headers['x-inertia-modal-key'] ?? `key-${server.requests.length}`,
-        baseURL,
+        baseUrl,
         props: loadsStats ? { stats: { open: 3 } } : {},
       },
     },
@@ -264,17 +261,13 @@ test('a modal opens over the page with its props', async () => {
   assert.equal(tab.url, item)
 })
 
-test('a visit from the modal tells the server about it', async () => {
-  // The server keys a modal by the request that opened it.
-  const key = `key-${server.requests.length - 1}`
+test('another modal takes the place of the one on the screen', async () => {
+  const instancesShown = shown.Show.size
 
   router.visit(other, { headers: { 'X-Inertia-Modal-Return': 'true' } })
   await until(() => dialog()?.textContent === 'Item 2')
 
-  const { headers } = server.requests.at(-1)
-
-  assert.equal(headers['x-inertia-modal-key'], key)
-  assert.equal(headers['x-inertia-modal-url'], item)
+  assert.equal(shown.Show.size, instancesShown + 1)
 })
 
 test('close() hides the modal and keeps it rendered', async () => {
@@ -316,19 +309,6 @@ test('a modal that replaces another one never renders the previous one with its 
   } finally {
     console.error = report
   }
-})
-
-test('a modal opens over a page with another layout', async () => {
-  router.visit(login)
-  await until(() => container.textContent === 'Login')
-
-  router.visit(other)
-  await until(() => dialog()?.textContent === 'Item 2')
-
-  assert.equal(container.querySelector('form').textContent, 'Login')
-
-  modal.leave()
-  await until(() => dialog() === null && tab.url === login)
 })
 
 test('a modal whose component fails to load leaves the page, and loads again the next time', async () => {

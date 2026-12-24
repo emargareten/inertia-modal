@@ -93,7 +93,7 @@ const needsNewAssets = ({ status, headers }, page) => {
  * Add the modal that turned out to be behind the modal on the screen. Closing leads to it
  * first, and then to the page behind it.
  */
-const addModal = ({ deferredProps, ...page }, { baseURL, flash }) => {
+const addModal = ({ deferredProps, ...page }, { baseUrl, flash }) => {
   const { _modal: modal } = page.props
   const { refresh } = modal
 
@@ -103,19 +103,19 @@ const addModal = ({ deferredProps, ...page }, { baseURL, flash }) => {
       ...page.props,
       _modal: {
         ...modal,
-        closeURLs: [...closeURLs(modal), baseURL],
+        closeURLs: [...closeURLs(modal), baseUrl],
         flash: { ...modal.flash, ...flash },
         // The page that a refresh replaces is still on the screen.
-        ...(refresh ? { refresh: { ...refresh, url: baseURL } } : { backdropURL: baseURL, openedOver: baseURL }),
+        ...(refresh ? { refresh: { ...refresh, url: baseUrl } } : { backdropURL: baseUrl, openedOver: baseUrl }),
       },
     },
   }
 }
 
-const isLoop = ({ url, props: { _modal: modal } }, { baseURL }) => {
+const isLoop = ({ url, props: { _modal: modal } }, { baseUrl }) => {
   const urls = [url, ...closeURLs(modal)]
 
-  return urls.length > MAX_MODALS || urls.some((other) => isSameURL(other, baseURL))
+  return urls.length > MAX_MODALS || urls.some((other) => isSameURL(other, baseUrl))
 }
 
 /**

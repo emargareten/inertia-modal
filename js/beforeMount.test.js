@@ -17,7 +17,7 @@ test('a modal that was prefetched before the app mounts closes to the page', asy
   server.respond = ({ url }) => ({
     header: 'x-inertia-modal',
     component: 'Items/Show',
-    props: { errors: {}, _modal: { component: 'Items/Show', key: 'first', baseURL: `${origin}/base`, props: {} } },
+    props: { errors: {}, _modal: { component: 'Items/Show', baseUrl: `${origin}/base`, props: {} } },
     url: url.replace(origin, ''),
     version: null,
   })
