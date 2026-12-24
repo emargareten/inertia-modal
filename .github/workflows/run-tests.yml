@@ -19,11 +19,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         php: [8.4]
-        laravel: [13.*, 12.*, 11.*]
+        laravel: [13.*, 12.*]
         inertia: [latest]
         include:
           - { os: ubuntu-latest, php: 8.4, laravel: 13.*, inertia: lowest }
-          - { os: ubuntu-latest, php: 8.4, laravel: 11.*, inertia: lowest }
+          - { os: ubuntu-latest, php: 8.4, laravel: 12.*, inertia: lowest }
 
     name: P${{ matrix.php }} - L${{ matrix.laravel }} - Inertia ${{ matrix.inertia }} - ${{ matrix.os }}
 
@@ -43,12 +43,9 @@ jobs:
           echo "::add-matcher::${{ runner.tool_cache }}/php.json"
           echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
 
-      # Laravel 11 does not get security fixes anymore, so Composer refuses to install it
-      # unless its advisories are ignored.
       - name: Install dependencies
         shell: bash
         run: |
-          composer config --json policy.advisories.ignore '["laravel/framework"]'
           composer require "laravel/framework:${{ matrix.laravel }}" --dev --no-update --no-interaction
           composer update --prefer-dist --no-interaction --no-progress --no-scripts
 

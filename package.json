@@ -15,21 +15,14 @@
     "bugs": "https://github.com/emargareten/inertia-modal/issues",
     "license": "MIT",
     "type": "module",
-    "types": "./index.d.ts",
     "files": [
         "dist",
-        "index.d.ts",
         "react.js",
         "react.d.ts",
         "vue.js",
         "vue.d.ts"
     ],
-    "module": "./dist/vue.js",
     "exports": {
-        ".": {
-            "types": "./index.d.ts",
-            "import": "./dist/vue.js"
-        },
         "./vue": {
             "types": "./vue.d.ts",
             "import": "./dist/vue.js"

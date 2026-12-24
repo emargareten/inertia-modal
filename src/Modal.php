@@ -139,8 +139,7 @@ class Modal implements Responsable
             session()->forget(SessionKey::FLASH_DATA);
         }
 
-        // There is no page on the screen yet that has the excluded ones.
-        return $this->makeResponse($this->componentName(), Inertia::getShared(), $props)->toResponse(request());
+        return $this->makeResponse($this->componentName(), $props)->toResponse(request());
     }
 
     protected function isPartialVisit(): bool
@@ -157,37 +156,21 @@ class Modal implements Responsable
 
         /** @var JsonResponse $response */
         $response = $this
-            ->makeResponse($component, $this->sharedProps(), $this->modalProps())
+            ->makeResponse($component, $this->modalProps())
             ->toResponse(request());
 
         return $response->header('X-Inertia-Modal', 'true');
     }
 
     /**
-     * Get the shared props that modal responses include.
+     * Create a response for a component whose name is already transformed. This uses a copy of
+     * the response factory, which has the shared props and Inertia settings of the application.
      */
-    protected function sharedProps(): array
-    {
-        $excluded = Arr::wrap(config('inertia-modal.exclude_shared_props'));
-        $nested = array_map(fn (string $name) => "{$name}.", $excluded);
-
-        return Arr::where(
-            Arr::except(Inertia::getShared(), $excluded),
-            fn (mixed $value, int|string $key) => ! Str::startsWith((string) $key, $nested)
-        );
-    }
-
-    /**
-     * Create a response for a component whose name is already transformed. This uses a
-     * copy of the response factory, which has the Inertia settings of the application.
-     */
-    protected function makeResponse(string $component, array $shared, array $props): Response
+    protected function makeResponse(string $component, array $props): Response
     {
         $factory = clone app(ResponseFactory::class);
 
         $factory->transformComponentUsing(null);
-        $factory->flushShared();
-        $factory->share($shared);
 
         return $factory->render($component, $props);
     }

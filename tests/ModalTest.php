@@ -196,31 +196,25 @@ class ModalTest extends TestCase
             ->assertJsonPath('sharedProps.0', 'auth');
     }
 
-    public function test_shared_props_can_be_excluded_from_modal_responses()
+    public function test_modals_leave_out_props_that_are_shared_once_and_already_in_the_browser()
     {
-        config()->set('inertia-modal.exclude_shared_props', ['auth', 'app.name']);
+        $resolved = 0;
 
-        Inertia::share([
-            'auth.user' => fn () => $this->fail('Excluded props should not be resolved.'),
-            'app' => ['name' => 'Laravel', 'locale' => 'en'],
-            'authors' => 1,
-        ]);
+        Inertia::shareOnce('countries', function () use (&$resolved) {
+            $resolved++;
 
-        $this->visitModal('posts.show')
-            ->assertJsonMissingPath('props.auth')
-            ->assertJsonMissingPath('props.app.name')
-            ->assertJsonPath('props.app.locale', 'en')
-            ->assertJsonPath('props.authors', 1);
-    }
+            return ['Italy'];
+        });
 
-    public function test_a_direct_visit_has_the_excluded_shared_props()
-    {
-        config()->set('inertia-modal.exclude_shared_props', ['auth']);
+        $this->visitModal('posts.show')->assertJsonPath('props.countries', ['Italy']);
 
-        Inertia::share('auth.user', fn () => ['name' => 'Taylor']);
+        foreach (['posts.show', 'posts.show.refresh'] as $route) {
+            $this->visitModal($route, ['X-Inertia-Except-Once-Props' => 'countries'])
+                ->assertJsonMissingPath('props.countries')
+                ->assertJsonPath('onceProps.countries.prop', 'countries');
+        }
 
-        $this->get(route('posts.show', [$this->post]))
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.name', 'Taylor')->etc());
+        $this->assertSame(1, $resolved);
     }
 
     public function test_modal_inertia_visit_uses_inertia_v3_prop_metadata()

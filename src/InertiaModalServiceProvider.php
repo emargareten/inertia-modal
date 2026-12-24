@@ -17,10 +17,6 @@ class InertiaModalServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        $this->publishes([
-            __DIR__.'/../config/inertia-modal.php' => config_path('inertia-modal.php'),
-        ]);
-
         ResponseFactory::macro('modal', function (
             BackedEnum|UnitEnum|string $component,
             array|Arrayable $props = []

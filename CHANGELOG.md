@@ -29,6 +29,12 @@ All notable changes to `inertia-modal` will be documented in this file.
 - A visit that names props of both the modal and the page behind it loads them in separate requests. For a form, the props of the page arrive after its `onSuccess` callback runs.
 - A reload with `except` loads the modal, the page behind it or both, depending on whose props it names.
 
+### Removed
+
+- The `exclude_shared_props` option, and with it the config file. Share expensive props with `Inertia::shareOnce()` instead, and delete `config/inertia-modal.php`.
+- The plain `inertia-modal` entry. Vue apps import from `inertia-modal/vue`. With TypeScript, the `paths` of `tsconfig.json` need `inertia-modal/*`.
+- Support for Laravel 11.
+
 ### Fixed
 
 - Fixed the live props of the page behind a modal no longer updating once a modal opens.
