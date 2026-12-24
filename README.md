@@ -497,16 +497,20 @@ $this->get(route('users.show', $user))
     ->assertModal('Users/Show', route('users.index'));
 ```
 
-The props of the modal are under `_modal.props`, for Inertia's own assertions:
+`assertModalProps()` asserts the props of the modal, with Laravel's [fluent JSON assertions](https://laravel.com/docs/http-tests#fluent-json-testing). Like Inertia's `assertInertia()`, it doesn't fail for props that you don't mention:
 
 ```php
-use Inertia\Testing\AssertableInertia;
+use Illuminate\Testing\Fluent\AssertableJson;
 
 $this->get(route('users.show', $user))
     ->assertModal('Users/Show')
-    ->assertInertia(fn (AssertableInertia $page) => $page
-        ->where('_modal.props.user.id', $user->id));
+    ->assertModalProps(fn (AssertableJson $props) => $props
+        ->where('user.id', $user->id)
+        ->has('comments', 3)
+        ->missing('stats'));
 ```
+
+Both work for a modal URL that is opened directly and for a modal opened from a page.
 
 ## Example app
 

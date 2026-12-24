@@ -3,6 +3,7 @@
 namespace Emargareten\InertiaModal;
 
 use BackedEnum;
+use Closure;
 use Emargareten\InertiaModal\Testing\ModalAssertions;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\ServiceProvider;
@@ -27,6 +28,12 @@ class InertiaModalServiceProvider extends ServiceProvider
         if (class_exists(TestResponse::class)) {
             TestResponse::macro('assertModal', function (?string $component = null, ?string $baseURL = null) {
                 ModalAssertions::assertShowsModal($this, $component, $baseURL);
+
+                return $this;
+            });
+
+            TestResponse::macro('assertModalProps', function (Closure $callback) {
+                ModalAssertions::assertProps($this, $callback);
 
                 return $this;
             });
