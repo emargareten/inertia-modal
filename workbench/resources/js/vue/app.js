@@ -10,7 +10,7 @@ const pages = import.meta.glob('./Pages/**/*.vue')
 createInertiaApp({
   title: (title) => `${title} · Mill Street`,
   resolve: (name) => resolvePageComponent(`./Pages/${name}.vue`, pages),
-  // The same layout for every page, so that it stays mounted. It renders the modals.
+  // The same layout for every page, so that it stays mounted.
   layout: () => Layout,
   setup({ el, App, props, plugin }) {
     createApp({ render: () => h(App, props) })

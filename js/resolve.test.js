@@ -6,7 +6,7 @@ import { createApp } from './testing/renderer.js'
 // Its own app, since the app of the other tests has a resolve option for modals.
 const { createInertiaApp, router } = await import('@inertiajs/vue3')
 const { h, nextTick } = await import('vue')
-const { Modal, modal } = await import('./vue/index.js')
+const { modal } = await import('./vue/index.js')
 
 const resolved = []
 const mounted = []
@@ -36,14 +36,31 @@ const visit = async (url) => {
 
 after(() => router.flushAll())
 
-test('modals load with the resolve callback of the Inertia app', async () => {
-  await createInertiaApp({
-    page: {
-      component: 'Items/Index',
-      props: { errors: {}, theme: 'light', modal: { component: 'Items/Show', key: 'first', redirectURL: '/items', props: { title: 'Item 1' } } },
-      url: '/items/1',
-      version: null,
+const pageAt = (path, theme) => {
+  const title = path.split('/items/')[1]
+
+  return {
+    component: 'Items/Index',
+    props: {
+      errors: {},
+      theme,
+      ...(title && { _modal: { component: 'Items/Show', baseUrl: '/items', props: { title } } }),
     },
+    url: path,
+    version: null,
+  }
+}
+
+test('modals load with the resolve callback of the Inertia app, which may choose them by the page', async () => {
+  let theme = 'dark'
+
+  server.respond = ({ url }) => ({
+    header: url.includes('/items/') ? 'x-inertia-modal' : 'x-inertia',
+    ...pageAt(url.replace(origin, ''), theme),
+  })
+
+  await createInertiaApp({
+    page: pageAt('/items', theme),
     progress: false,
     resolve: (name, page) => {
       resolved.push([name, page.url])
@@ -51,44 +68,16 @@ test('modals load with the resolve callback of the Inertia app', async () => {
       return load(themes[page.props.theme][name])
     },
     setup({ App, props, plugin }) {
-      createApp({ render: () => [h(App, props), h(Modal)] })
+      createApp({ render: () => h(App, props) })
         .use(plugin)
         .use(modal)
         .mount({})
     },
   })
 
-  await load()
-
-  assert.deepEqual(mounted, [['light', 'Item 1']])
-  assert.deepEqual(resolved.filter(([name]) => name === 'Items/Show'), [['Items/Show', '/items/1']])
-})
-
-test('an app can choose the component of a modal by the page', async () => {
-  let theme = 'dark'
-
-  server.respond = ({ url, headers }) => {
-    const title = url.split('/items/')[1]
-    // Only a reload of the modal keeps its key.
-    const key = headers['x-inertia-partial-data'] ? headers['x-inertia-modal-key'] : title
-
-    return {
-      header: title ? 'x-inertia-modal' : 'x-inertia',
-      component: 'Items/Index',
-      props: {
-        errors: {},
-        theme,
-        ...(title && { modal: { component: 'Items/Show', key, redirectURL: '/items', props: { title } } }),
-      },
-      url: url.replace(origin, ''),
-      version: null,
-    }
-  }
-
-  mounted.length = 0
-
-  await visit('/items')
   await visit('/items/2')
+
+  assert.deepEqual(resolved.filter(([name]) => name === 'Items/Show'), [['Items/Show', '/items/2']])
 
   // A modal that replaces another one is there as soon as its page is.
   let mountedWithPage
@@ -112,7 +101,7 @@ test('an app can choose the component of a modal by the page', async () => {
   // The modal stays the same one when a part of it loads again.
   const calls = resolved.length
 
-  router.reload({ only: ['modal.props.title'] })
+  router.reload({ only: ['_modal.props.title'] })
   await settle()
 
   assert.equal(mounted.length, 3)

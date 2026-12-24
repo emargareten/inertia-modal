@@ -1,5 +1,4 @@
 import { Link, router, usePage } from '@inertiajs/react'
-import { Modal } from 'inertia-modal/react'
 import Toast from './Toast.jsx'
 
 export default function Layout({ children }) {
@@ -46,7 +45,6 @@ export default function Layout({ children }) {
 
       <main className="mx-auto max-w-6xl px-5 py-8">{children}</main>
 
-      <Modal />
       <Toast />
     </div>
   )

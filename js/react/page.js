@@ -3,8 +3,8 @@ const modalListeners = new Set()
 
 /**
  * The page on the screen, or nothing before `setupModal()`. Inertia's React adapter only
- * gives the page through React context, so it comes from `<Modal>` as React renders it,
- * and from Inertia's events for pages without `<Modal>`.
+ * gives the page through React context, so it comes from `<Modals>` as React renders it,
+ * and from Inertia's events when React has to wait before it can render the page.
  */
 export const currentPage = () => page
 
@@ -19,7 +19,7 @@ export const onModalChange = (callback) => {
  * Take the page that is on the screen now.
  */
 export const showsPage = (nextPage) => {
-  const modalChanged = nextPage?.props?.modal !== page?.props?.modal
+  const modalChanged = nextPage?.props?._modal !== page?.props?._modal
 
   page = nextPage
 
@@ -29,7 +29,7 @@ export const showsPage = (nextPage) => {
 }
 
 /**
- * Take the page that `<Modal>` rendered. React renders copies of the page that Inertia
+ * Take the page that `<Modals>` rendered. React renders copies of the page that Inertia
  * shows, for the first page and when flash data arrives, without what Inertia adds to it,
  * such as `initialDeferredProps`. A copy keeps the page that is already known.
  */
@@ -42,7 +42,7 @@ export const rendersPage = (nextPage) => {
 /**
  * Follow the page through Inertia's events, which report the pages it shows: the first
  * one, visits, going back in the history, partial reloads and client-side visits. They
- * come after the page rendered, so `<Modal>` passes on the page sooner, where it is rendered.
+ * come after the page rendered, so `<Modals>` passes on the page sooner, where it is rendered.
  */
 export const followPages = (router) => {
   const follow = ({ detail }) => {

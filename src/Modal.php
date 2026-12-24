@@ -7,12 +7,12 @@ use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\ProvidesInertiaProperties;
 use Inertia\Response;
 use Inertia\ResponseFactory;
 use Inertia\Support\Header;
+use Inertia\Support\SessionKey;
 use InvalidArgumentException;
 use LogicException;
 use ReflectionMethod;
@@ -23,9 +23,9 @@ class Modal implements Responsable
 {
     protected array $props;
 
-    protected string $baseURL;
+    protected string $baseUrl;
 
-    protected bool $refreshBackdrop = false;
+    protected bool $refreshPage = false;
 
     protected bool $forceBase = false;
 
@@ -39,9 +39,9 @@ class Modal implements Responsable
     /**
      * Set the URL for the backdrop page.
      */
-    public function baseURL(string $url): static
+    public function baseUrl(string $url): static
     {
-        $this->baseURL = $url;
+        $this->baseUrl = $url;
 
         return $this;
     }
@@ -51,7 +51,7 @@ class Modal implements Responsable
      */
     public function baseRoute(string $name, mixed $parameters = [], bool $absolute = true): static
     {
-        return $this->baseURL(route($name, $parameters, $absolute));
+        return $this->baseUrl(route($name, $parameters, $absolute));
     }
 
     /**
@@ -59,16 +59,16 @@ class Modal implements Responsable
      */
     public function baseAction(array|string $action, mixed $parameters = [], bool $absolute = true): static
     {
-        return $this->baseURL(action($action, $parameters, $absolute));
+        return $this->baseUrl(action($action, $parameters, $absolute));
     }
 
     /**
-     * Render the backdrop page again when the modal opens, instead of reusing the page
-     * on the screen.
+     * Load the page behind the modal again when the modal opens. Together with `forceBase()`,
+     * the page of the base URL takes its place.
      */
-    public function refreshBackdrop(bool $refresh = true): static
+    public function refreshPage(bool $refresh = true): static
     {
-        $this->refreshBackdrop = $refresh;
+        $this->refreshPage = $refresh;
 
         return $this;
     }
@@ -108,67 +108,37 @@ class Modal implements Responsable
 
     public function render(): SymfonyResponse
     {
-        return $this->keepsPageOnScreen() ? $this->renderModal() : $this->renderBackdrop();
+        return $this->isOpenedDirectly() ? $this->renderDirectly() : $this->renderModal();
     }
 
     /**
-     * Whether the client can show the modal over the page that is on the screen, without
-     * any new props for that page.
+     * Whether there is no page on the screen to show the modal over, such as after a refresh,
+     * or the client asks for the page behind another modal, which turns out to be this modal.
      */
-    protected function keepsPageOnScreen(): bool
+    protected function isOpenedDirectly(): bool
     {
-        if (! request()->header(Header::INERTIA) || Backdrop::for(request())) {
-            return false;
-        }
-
-        return $this->isPartialVisit() ? ! $this->reloadsBackdrop() : ! $this->refreshBackdrop;
-    }
-
-    protected function isPartialVisit(): bool
-    {
-        return (bool) request()->header(Header::PARTIAL_COMPONENT);
+        return ! request()->header(Header::INERTIA) || request()->header('X-Inertia-Modal-Direct');
     }
 
     /**
-     * Whether a partial visit asks for props of the page behind the modal, such as its
-     * deferred props. Inertia requests these from the URL of the modal.
+     * Render only the modal, with its own component as the one of the page, since Inertia and
+     * the root template of the application may both load the file of that. The client does not
+     * render it as a page: it shows the modal, and loads the page behind it from the base URL.
      */
-    protected function reloadsBackdrop(): bool
+    protected function renderDirectly(): SymfonyResponse
     {
-        $only = $this->partialHeaderValues(Header::PARTIAL_ONLY);
+        $props = $this->modalProps();
+        $props['_modal']['direct'] = true;
 
-        // Reloading everything with some exceptions includes the page, unlike opening a
-        // modal that way.
-        if ($only === []) {
-            return request()->header('X-Inertia-Modal-Reload')
-                || in_array('modal', $this->partialHeaderValues(Header::PARTIAL_EXCEPT), true);
+        // Inertia would report these now, while the page that shows them is not there yet. Older
+        // versions of Inertia have no `pullFlashed()`.
+        if ($flash = Inertia::getFlashed()) {
+            $props['_modal']['flash'] = $flash;
+
+            session()->forget(SessionKey::FLASH_DATA);
         }
 
-        return Arr::first($only, fn (string $path) => ! $this->isInModalResponse($path)) !== null;
-    }
-
-    /**
-     * Whether a response with only the modal has the whole prop, which is the case for the
-     * modal itself and for shared props. The page may add to a shared array, though, also
-     * to one that a closure or another object only turns into when Inertia resolves it.
-     */
-    protected function isInModalResponse(string $path): bool
-    {
-        $value = [...Arr::undot($this->sharedProps()), 'modal' => true];
-
-        foreach (explode('.', $path) as $name) {
-            if (! is_array($value)) {
-                return ! is_object($value);
-            }
-
-            if (! array_key_exists($name, $value)) {
-                return false;
-            }
-
-            $value = $value[$name];
-        }
-
-        return ! is_array($value) && ! is_object($value);
+        return $this->makeResponse($this->componentName(), $props)->toResponse(request());
     }
 
     /**
@@ -180,104 +150,54 @@ class Modal implements Responsable
 
         /** @var JsonResponse $response */
         $response = $this
-            ->makeResponse($component, $this->sharedProps(), $this->modalProps())
+            ->makeResponse($component, $this->modalProps())
             ->toResponse(request());
 
         return $response->header('X-Inertia-Modal', 'true');
     }
 
     /**
-     * Get the shared props that modal responses include.
+     * Create a response for a component whose name is already transformed. This uses a copy of
+     * the response factory, which has the shared props and Inertia settings of the application.
      */
-    protected function sharedProps(): array
-    {
-        $excluded = Arr::wrap(config('inertia-modal.exclude_shared_props'));
-        $nested = array_map(fn (string $name) => "{$name}.", $excluded);
-
-        return Arr::where(
-            Arr::except(Inertia::getShared(), $excluded),
-            fn (mixed $value, int|string $key) => ! Str::startsWith((string) $key, $nested)
-        );
-    }
-
-    /**
-     * Render the page behind the modal together with the modal.
-     */
-    protected function renderBackdrop(): SymfonyResponse
-    {
-        // This modal is itself the backdrop of another modal.
-        if ($backdrop = Backdrop::for(request())) {
-            return $backdrop->moveTo($this->resolveBaseURL(), request())->render();
-        }
-
-        $url = $this->backdropURL();
-        $response = (new Backdrop(request(), $url, $this->modalProps(), isBase: $url === ($this->baseURL ?? null)))->render();
-
-        // The client has the page on the screen, so this only adds some props to it, unless
-        // the route of the page responds with anything else.
-        if ($this->isPartialVisit() && $response->headers->has(Header::INERTIA)) {
-            $response->headers->set('X-Inertia-Modal', 'true');
-            $response->headers->set('X-Inertia-Modal-Backdrop', $this->backdropURL());
-        }
-
-        return $response;
-    }
-
-    protected function backdropURL(): string
-    {
-        // A partial visit only adds props to the page on the screen. The client sends the
-        // URL of that page with the data of the visit, or without it when no modal is open.
-        if ($this->isPartialVisit()) {
-            $onScreen = request()->header('X-Inertia-Modal-Backdrop')
-                ?? Arr::last((new RedirectStack(request()))->urls());
-        }
-
-        return $onScreen ?? Arr::last($this->redirects());
-    }
-
-    /**
-     * Create a response for a component whose name is already transformed. This uses a
-     * copy of the response factory, which has the Inertia settings of the application.
-     */
-    protected function makeResponse(string $component, array $shared, array $props): Response
+    protected function makeResponse(string $component, array $props): Response
     {
         $factory = clone app(ResponseFactory::class);
 
         $factory->transformComponentUsing(null);
-        $factory->flushShared();
-        $factory->share($shared);
 
         return $factory->render($component, $props);
     }
 
     /**
      * Get the modal as a prop of the page. Its props in dot notation are passed next to
-     * it as `modal.props.*`, for Inertia to nest them like any other prop.
+     * it as `_modal.props.*`, for Inertia to nest them like any other prop.
      */
     protected function modalProps(): array
     {
-        $redirects = $this->redirects();
         $dotted = Arr::where($this->props, fn (mixed $value, int|string $key) => str_contains((string) $key, '.'));
 
         $modal = [
             // A partial response only has the requested props, while the client always needs to
             // know which modal they belong to.
             'component' => Inertia::always($this->componentName()),
-            'redirectURL' => $redirects[0],
+            // The client knows where the modal opened from, and closes it to there. This is for
+            // when it opened from nowhere, such as from a shared link.
+            'baseUrl' => Inertia::always($this->resolveBaseUrl()),
             'props' => array_diff_key($this->props, $dotted),
-            'key' => $this->modalKey(),
         ];
-
-        if (count($redirects) > 1) {
-            $modal['redirectStack'] = array_slice($redirects, 1);
-        }
 
         // The client then always closes the modal to its base URL.
         if ($this->forceBase) {
-            $modal['forceBase'] = true;
+            $modal['forceBase'] = Inertia::always(true);
         }
 
-        return ['modal' => $modal, ...Arr::prependKeysWith($dotted, 'modal.props.')];
+        // The client then loads the page behind a new modal, once that is on the screen.
+        if ($this->refreshPage) {
+            $modal['refreshPage'] = true;
+        }
+
+        return ['_modal' => $modal, ...Arr::prependKeysWith($dotted, '_modal.props.')];
     }
 
     /**
@@ -303,94 +223,12 @@ class Modal implements Responsable
         return $component;
     }
 
-    /**
-     * Get the key that tells modals apart on the client. A new modal gets a new key, so
-     * it does not take over the state and page metadata of the previous one.
-     */
-    protected function modalKey(): string
+    protected function resolveBaseUrl(): string
     {
-        $currentKey = $this->showsCurrentModal() ? request()->header('X-Inertia-Modal-Key') : null;
-
-        return $currentKey ?? (string) Str::uuid();
-    }
-
-    /**
-     * Whether the response is for the modal that is already on the screen. This is the
-     * case when the modal or a part of it is loaded again, and when it shows validation
-     * errors: its form must stay mounted to receive Inertia's `onError` callback.
-     */
-    protected function showsCurrentModal(): bool
-    {
-        if (request()->header('X-Inertia-Modal-Reload')) {
-            return true;
+        if (! isset($this->baseUrl)) {
+            throw new LogicException('Inertia modal responses must define a base URL with baseUrl(), baseRoute(), or baseAction().');
         }
 
-        if (request()->hasSession() && request()->session()->has('errors')) {
-            return true;
-        }
-
-        if (! $this->isPartialVisit() || ! $this->isRequestedFromModal()) {
-            return false;
-        }
-
-        $only = $this->partialHeaderValues(Header::PARTIAL_ONLY);
-
-        if ($only !== []) {
-            return ! in_array('modal', $only, true)
-                && Arr::first($only, fn (string $path) => str_starts_with($path, 'modal.')) !== null;
-        }
-
-        $except = $this->partialHeaderValues(Header::PARTIAL_EXCEPT);
-
-        return $except !== [] && ! in_array('modal', $except, true);
-    }
-
-    /**
-     * Whether the request is for the modal on the screen, rather than for another modal that
-     * a partial visit leads to, such as the previous modal when this one closes. The client
-     * sends the URL of the modal on the screen, which older clients do not.
-     */
-    protected function isRequestedFromModal(): bool
-    {
-        $url = request()->header('X-Inertia-Modal-URL');
-        $path = fn (string $url) => rtrim(rawurldecode((string) parse_url($url, PHP_URL_PATH)), '/');
-
-        return ! $url || $path($url) === $path(request()->url());
-    }
-
-    protected function partialHeaderValues(string $header): array
-    {
-        return array_filter(array_map('trim', explode(',', (string) request()->header($header))));
-    }
-
-    /**
-     * Get the URLs to go to when the modal and the modals beneath it close, nearest
-     * first. The last one is the backdrop page.
-     *
-     * @return non-empty-list<string>
-     */
-    protected function redirects(): array
-    {
-        if ($this->forceBase) {
-            return [$this->resolveBaseURL()];
-        }
-
-        if ($urls = (new RedirectStack(request()))->urls()) {
-            return $urls;
-        }
-
-        $isSentByClient = (bool) request()->header('X-Inertia-Modal-Redirect');
-        $referer = request()->header(Header::INERTIA) && ! $isSentByClient ? request()->headers->get('referer') : null;
-
-        return [$referer ?: $this->resolveBaseURL()];
-    }
-
-    protected function resolveBaseURL(): string
-    {
-        if (! isset($this->baseURL)) {
-            throw new LogicException('Inertia modal responses must define a backdrop URL with baseURL(), baseRoute(), or baseAction().');
-        }
-
-        return $this->baseURL;
+        return $this->baseUrl;
     }
 }

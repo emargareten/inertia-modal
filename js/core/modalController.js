@@ -1,6 +1,12 @@
-import { closeURL } from './backdrop.js'
+import { closeURL, closeURLs } from './closeURLs.js'
 import { CLOSE_HEADER } from './modalHeaders.js'
 import { dropModal } from './modalHistory.js'
+
+/**
+ * Turn a plain `false` into a callback. Inertia also uses `false` when a visit does not have
+ * the option, which is why visits that close a modal keep the page then.
+ */
+const explicitFalse = (options, name) => options[name] === false && { [name]: () => false }
 
 /**
  * Decide when the modal of the page shows, apart from how a framework renders it. The
@@ -71,15 +77,15 @@ export const createModalController = ({ router, modal, render, show, afterRender
    *
    * @param {import('@inertiajs/core').VisitOptions} options
    */
-  const redirect = (options = {}) => {
+  const leave = (options = {}) => {
     const current = modal()
-    const { key, redirectURL } = current ?? {}
-    const url = current && closeURL(current)
 
-    if (!url) {
+    if (!current) {
       return render(null)
     }
 
+    const { key } = current
+    const url = closeURL(current)
     let before
     const stopListening = router.on('before', (event) => {
       before = event
@@ -87,13 +93,15 @@ export const createModalController = ({ router, modal, render, show, afterRender
 
     router.visit(url, dropModal(url, {
       ...options,
+      ...explicitFalse(options, 'preserveState'),
+      ...explicitFalse(options, 'preserveScroll'),
       headers: { ...options.headers, [CLOSE_HEADER]: 'true' },
       onFinish: (visit) => {
         visit.interrupted ? afterInterruption(() => reopen(key)) : reopen(key)
 
         return options.onFinish?.(visit)
       },
-    }, redirectURL))
+    }, closeURLs(current)[0]))
 
     stopListening()
 
@@ -106,5 +114,5 @@ export const createModalController = ({ router, modal, render, show, afterRender
     render(null)
   }
 
-  return { update, close, redirect }
+  return { update, close, leave }
 }

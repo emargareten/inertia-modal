@@ -1,5 +1,6 @@
 import { backdropURL, leftOutBy, valueAt } from './backdrop.js'
 import { BACKDROP_HEADER, MERGE_INTENT_HEADER } from './modalHeaders.js'
+import { partLoadedFrom } from './pageRequests.js'
 import { hasErrors } from './preserveOptions.js'
 
 const dataKey = (name) => `inertia:infinite-scroll-data:${name}`
@@ -33,7 +34,8 @@ const isSameList = (items, otherItems) => items.length === otherItems.length
  * Tells pages apart, not counting the modal over them.
  */
 const pageId = (page) => {
-  const { pathname } = new URL(leftOutBy(page.props.modal) ?? backdropURL(page), window.location.href)
+  const url = partLoadedFrom(page) ?? leftOutBy(page.props._modal) ?? backdropURL(page)
+  const { pathname } = new URL(url, window.location.href)
 
   return JSON.stringify([page.component, pathname])
 }
@@ -284,7 +286,7 @@ export const createInfiniteScroll = ({ router, page: currentPage }) => {
   const backdropHeaders = (pageName, value) => {
     const page = currentPage()
 
-    if (!page.props.modal) {
+    if (!page.props._modal) {
       return {}
     }
 
@@ -385,7 +387,7 @@ export const createInfiniteScroll = ({ router, page: currentPage }) => {
     }
   })
 
-  const closeModal = (page, nextPage, name) => {
+  const refreshList = (page, nextPage, name) => {
     const refresh = planRefresh(page, nextPage, name)
 
     if (refresh) {
@@ -429,16 +431,16 @@ export const createInfiniteScroll = ({ router, page: currentPage }) => {
 
   return {
     /**
-     * Prepare the lists of a page before it is on the screen. `closesModal` tells whether it
-     * takes the place of a modal.
+     * Prepare the lists of a page before it is on the screen. `loadsAgain` tells whether it is
+     * the page behind a modal, which loads again when the modal closes or asks for that.
      */
-    update(page, nextPage, closesModal) {
+    update(page, nextPage, loadsAgain) {
       for (const [name, scrollProp] of Object.entries(nextPage.scrollProps ?? {})) {
         const shown = page.scrollProps?.[name]
 
         // A partial response leaves out what it did not load again.
         if (scrollProp !== shown) {
-          closesModal ? closeModal(page, nextPage, name) : followList(page, nextPage, name)
+          loadsAgain ? refreshList(page, nextPage, name) : followList(page, nextPage, name)
         }
 
         // A list starts over once, not with every response that comes after. With validation

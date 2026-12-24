@@ -12,11 +12,3 @@ test('Vue and React have the same entries', async () => {
     assert.equal(aliased.useModal, entry.useModal)
   }
 })
-
-test('`inertia-modal` is the same as `inertia-modal/vue`', async () => {
-  const entry = await import('inertia-modal/vue')
-  const main = await import('inertia-modal')
-
-  assert.deepEqual(Object.keys(main), Object.keys(entry))
-  assert.equal(main.useModal, entry.useModal)
-})

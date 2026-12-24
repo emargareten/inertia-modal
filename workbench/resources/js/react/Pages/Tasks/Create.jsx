@@ -1,5 +1,5 @@
 import { Head, useForm } from '@inertiajs/react'
-import { useModal } from 'inertia-modal/react'
+import { modalData, useModal } from 'inertia-modal/react'
 import ModalDialog from '../../Components/ModalDialog.jsx'
 import TaskFields from '../../Components/TaskFields.jsx'
 
@@ -12,7 +12,7 @@ export default function Create({ people }) {
 
     // Only loads the props of the modal, so that it stays mounted and can animate out. The
     // page behind it gets the new task when the modal has closed.
-    form.post('/tasks', { only: ['modal.props'], onSuccess: close })
+    form.post('/tasks', { only: [modalData()], onSuccess: close })
   }
 
   return (

@@ -2,9 +2,9 @@ name: run-tests
 
 on:
   push:
-    branches: [master]
+    branches: [master, 5.x]
   pull_request:
-    branches: [master]
+    branches: [master, 5.x]
   # The package relies on internals of Inertia and Laravel, which a new release may change
   # while nothing changes here.
   schedule:
@@ -19,11 +19,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         php: [8.4]
-        laravel: [13.*, 12.*, 11.*]
+        laravel: [13.*, 12.*]
         inertia: [latest]
         include:
           - { os: ubuntu-latest, php: 8.4, laravel: 13.*, inertia: lowest }
-          - { os: ubuntu-latest, php: 8.4, laravel: 11.*, inertia: lowest }
+          - { os: ubuntu-latest, php: 8.4, laravel: 12.*, inertia: lowest }
 
     name: P${{ matrix.php }} - L${{ matrix.laravel }} - Inertia ${{ matrix.inertia }} - ${{ matrix.os }}
 
@@ -43,12 +43,9 @@ jobs:
           echo "::add-matcher::${{ runner.tool_cache }}/php.json"
           echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
 
-      # Laravel 11 does not get security fixes anymore, so Composer refuses to install it
-      # unless its advisories are ignored.
       - name: Install dependencies
         shell: bash
         run: |
-          composer config --json policy.advisories.ignore '["laravel/framework"]'
           composer require "laravel/framework:${{ matrix.laravel }}" --dev --no-update --no-interaction
           composer update --prefer-dist --no-interaction --no-progress --no-scripts
 
@@ -67,9 +64,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        inertia: [locked, lowest, latest]
+        versions: [locked, lowest, latest]
 
-    name: Frontend - Inertia ${{ matrix.inertia }}
+    name: Frontend - ${{ matrix.versions }} versions
 
     steps:
       - name: Checkout code
@@ -84,20 +81,24 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Within the versions that package.json allows, which `@inertiajs/core` follows.
-      - name: Install another version of Inertia
-        if: matrix.inertia != 'locked'
+      # Within the versions that package.json allows. The Vue tests also use `@inertiajs/core`,
+      # which has to be the one of the Vue adapter, since the lowest one of React is newer.
+      - name: Install other versions of Inertia and Vue
+        if: matrix.versions != 'locked'
         run: |
-          range=$(node -p "require('./package.json').peerDependencies['@inertiajs/vue3']")
-          version=$([ "${{ matrix.inertia }}" = lowest ] && echo "${range#^}" || echo "$range")
-          npm install --no-save "@inertiajs/vue3@$version" "@inertiajs/react@$version"
-          echo "Inertia $(node -p "require('./node_modules/@inertiajs/core/package.json').version")"
+          version() {
+            range=$(node -p "require('./package.json').peerDependencies['$1']")
+            [ "${{ matrix.versions }}" = lowest ] && echo "${range#^}" || echo "$range"
+          }
+          inertia=$(version @inertiajs/vue3)
+          npm install --no-save "@inertiajs/core@$inertia" "@inertiajs/vue3@$inertia" "@inertiajs/react@$(version @inertiajs/react)" "vue@$(version vue)"
+          npm ls @inertiajs/core vue
 
       - name: Execute tests
         run: npm test
 
       - name: Check that dist is up to date
-        if: matrix.inertia == 'locked'
+        if: matrix.versions == 'locked'
         run: |
           npm run build
           git diff --exit-code dist

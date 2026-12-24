@@ -1,15 +1,16 @@
 import { usePage } from '@inertiajs/react'
-import { Component, createElement, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Component, createElement, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { forgetModal, loadModal } from '../core/resolver.js'
 import { rendersPage } from './page.js'
 import { controller, useModalState } from './useModal.js'
 
 /**
  * Renders a modal once its component is there. With `lazy()`, React would wait 300 ms before
- * it shows a component that it had to load.
+ * it shows a component that it had to load. Inertia already `loaded` the one of a modal that
+ * was opened directly.
  */
-const LoadedModal = ({ modal, props }) => {
-  const [loading] = useState(() => loadModal(modal))
+const LoadedModal = ({ modal, props, loaded }) => {
+  const [loading] = useState(() => loaded?.key === modal.key ? loaded : loadModal(modal))
   const [error, setError] = useState()
   const [, setLoaded] = useState(Boolean(loading.component))
 
@@ -51,16 +52,21 @@ class ModalBoundary extends Component {
 }
 
 /**
- * Renders the modal of the page. It has to be inside Inertia's app, such as in a layout,
- * since modals use the page through React context, like `usePage()` and `<Deferred>` do.
+ * Keeps an error of what it renders, and the time that takes to load, away from the page.
  */
-export const Modal = () => {
+const Contained = ({ modal, renders, children }) => createElement(
+  ModalBoundary,
+  { modal, renders },
+  createElement(Suspense, { fallback: null }, children),
+)
+
+/**
+ * Renders the modal of the page, inside the `wrapper` of the app if it has one.
+ */
+export const Modals = ({ wrapper, loaded }) => {
   const page = usePage()
   const { modal, renders } = useModalState()
-
-  // The modal this `<Modal>` showed while the page had it. Suspense and Activity keep it
-  // while they hide the layout for a moment, like the rest of the state of the layout.
-  const shown = useRef()
+  const onPage = page.props._modal
 
   // A server renders pages of many users, who must not see each other's modals. Layout
   // effects only run in the browser, so the modal only shows there.
@@ -70,37 +76,26 @@ export const Modal = () => {
 
   useLayoutEffect(() => {
     controller.update()
-  }, [page.props.modal])
+  }, [onPage])
 
-  useLayoutEffect(() => {
-    if (modal && page.props.modal?.key === modal.key) {
-      shown.current = modal.key
-    }
-  })
-
-  // React renders a new page before the layout effect above takes up its modal. Until then,
-  // render no modal, rather than the previous one with the props of the new page. A modal
-  // that the page no longer has only stays while it leaves, in the `<Modal>` that showed it,
-  // so that a `<Modal>` in another layout doesn't mount it again.
-  const onPage = page.props.modal
-
-  if (!modal || (onPage ? onPage.key !== modal.key : shown.current !== modal.key)) {
+  // A server only has the component of a modal that Inertia loaded.
+  if (!modal || (typeof window === 'undefined' && !loaded)) {
     return null
   }
 
   // Take the props from the page, so that new ones arrive at the same time as in `usePage()`
   // and `<Deferred>`. The modal above only has them after the layout effect.
-  const { props } = onPage ?? modal
+  const { key, props } = onPage ?? modal
 
-  // A new key for every modal, so that it starts with a fresh state. Suspense keeps a modal
-  // that waits for something itself from hiding the page.
-  return createElement(
-    ModalBoundary,
-    { key: modal.key, modal, renders },
-    createElement(
-      Suspense,
-      { fallback: null },
-      createElement(LoadedModal, { key: modal.component, modal, props }),
-    ),
+  // React renders a new page before the layout effect above takes up its modal. Until then,
+  // render no modal, rather than the previous one with the props of the new page. A modal
+  // that the page no longer has stays while it leaves. A new key for every modal, so that it
+  // starts with a fresh state.
+  const content = key === modal.key && createElement(
+    Contained,
+    { key, modal, renders },
+    createElement(LoadedModal, { modal, props, loaded }),
   )
+
+  return wrapper ? createElement(Contained, { modal, renders }, createElement(wrapper, null, content)) : content
 }

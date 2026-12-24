@@ -4,6 +4,49 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v4.4.0...HEAD)
 
+When a modal URL is opened directly, the modal now shows first, and the browser then loads the page behind it. Follow the [upgrade guide](UPGRADE.md) when you come from v4.
+
+### Breaking Changes
+
+- Requires Laravel 12 or 13, and Inertia 3.12 for React.
+- Modals render after the page, outside its layout. Remove `<Modal />` from your layout.
+- In React, `setupModal()` takes the element of the app and returns the one to render.
+- With server-side rendering, the server needs the Vue plugin or React's `setupModal()` as well.
+- `redirect()` of `useModal()` is now `leave()`, and `refreshBackdrop()` is now `refreshPage()`.
+- `baseURL()` is now `baseUrl()`, also as the argument of `assertModal()`. Calls to the old method name still work.
+- The modal is now the `_modal` prop of the page instead of `modal`, so that pages and shared props can use that name.
+- Every modal needs a base URL, also when it is only opened from a page.
+- When a modal URL is opened directly, the response only has the modal, with its component as the page.
+- Props of the page behind an open modal load from the URL of that page, through its own route and middleware. A filter of that page no longer ends up in the URL of the modal.
+- A visit that names props of both the modal and the page behind it loads them in separate requests.
+- `router.reload()` and polling without `only` or `except` no longer load the page behind a modal that uses `refreshPage()`.
+- Removed the plain `inertia-modal` entry. Vue apps import from `inertia-modal/vue`.
+- Removed the `exclude_shared_props` option and the config file, in favor of Inertia's `shareOnce()` for props that rarely change.
+
+### Added
+
+- A `wrapper` option for the Vue plugin and React's `setupModal()`: a component that renders around the modals, such as with the providers of the layout.
+- `modalData()` without a name stands for all props of the modal, such as in `only: [modalData()]`.
+- `leave()` accepts a plain `false` for `preserveState` and `preserveScroll`, to start the page from scratch or at the top.
+- `assertModalProps()` for tests, which asserts the props of a modal, such as `->assertModalProps(fn (AssertableJson $props) => $props->where('user.id', 1))`.
+- `assertModal()` can check the base URL of every modal, not only of one that is opened directly.
+- The server renders modals that are opened directly, with server-side rendering.
+
+### Changed
+
+- A modal that is opened directly shows before the page behind it.
+- A refresh keeps the page that was behind the modal and the modals beneath it, instead of going back to the base URL. So does the full page load after a deploy changed the assets.
+- When the base URL of a modal that is opened directly redirects, the modal stays open over the page it leads to.
+- `refreshPage()` keeps the scroll position and state of the page behind the modal.
+- The browser only sends the `X-Inertia-Modal-Redirect` header, with the URL that the modal closes to, while a modal is open and in requests other than `GET`.
+
+### Fixed
+
+- Fixed the live props of the page behind a modal no longer updating once a modal opens.
+- Fixed a modal that could not be closed when it opened by closing another modal to a URL that redirects to it, such as with `forceBase()`.
+- Fixed `useModal()` in Vue giving the modal of another request on a server that renders several pages at the same time.
+- Fixed big integers arriving as objects in modals, and in the page behind them, with Inertia's `preserve_big_integers` option.
+
 ## [v4.4.0](https://github.com/emargareten/inertia-modal/compare/v4.3.1...v4.4.0) - 2026-12-23
 
 ### Changed

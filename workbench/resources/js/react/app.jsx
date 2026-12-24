@@ -10,10 +10,9 @@ const pages = import.meta.glob('./Pages/**/*.jsx')
 createInertiaApp({
   title: (title) => `${title} · Mill Street`,
   resolve: (name) => resolvePageComponent(`./Pages/${name}.jsx`, pages),
-  // The same layout for every page, so that it stays mounted. It renders the modals.
+  // The same layout for every page, so that it stays mounted.
   layout: () => Layout,
   setup({ el, App, props }) {
-    setupModal({ page: props.initialPage })
-    createRoot(el).render(<App {...props} />)
+    createRoot(el).render(setupModal(<App {...props} />))
   },
 })

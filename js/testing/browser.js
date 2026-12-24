@@ -31,7 +31,14 @@ export const settle = async () => {
 }
 
 const currentURL = () => entries[position]?.url ?? `${origin}/`
-const location = () => new URL(currentURL())
+const location = () => Object.defineProperty(Object.assign(new URL(currentURL()), {
+  replace(url) {
+    tab.loaded.push(url)
+  },
+  reload() {
+    tab.loaded.push(currentURL())
+  },
+}), 'href', { get: currentURL, set: (url) => tab.loaded.push(url) })
 
 const firePopstate = () => {
   browser.dispatchEvent(Object.assign(new Event('popstate'), { state: entries[position].state }))
@@ -82,6 +89,8 @@ const navigation = {
 
 /** What a test may look at or change in the browser. */
 export const tab = {
+  /** The URLs that the page asked the browser to load in full. */
+  loaded: [],
   get url() {
     return currentURL()
   },
@@ -179,13 +188,10 @@ class XMLHttpRequest {
       return later(() => this.onerror())
     }
 
-    const { header = 'x-inertia', status = 200, backdropURL, ...page } = response
+    const { header = 'x-inertia', headers = { [header]: true }, status = 200, ...page } = response
 
     this.status = status
-    this.responseHeaders = [
-      `${header}: true`,
-      ...(backdropURL ? [`x-inertia-modal-backdrop: ${backdropURL}`] : []),
-    ].join('\r\n')
+    this.responseHeaders = Object.entries(headers).map(([name, value]) => `${name}: ${value}`).join('\r\n')
     this.responseText = JSON.stringify(page)
 
     later(() => this.onload())

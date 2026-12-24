@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import '../testing/browser.js'
-import { applyBackdrop, backdropURL, closeURL } from './backdrop.js'
+import { applyBackdrop, backdropURL } from './backdrop.js'
 
 const pageWithModal = (overrides = {}) => ({
   component: 'Posts/Index',
   url: '/posts/1',
   props: {
     posts: [{ id: 1 }],
-    modal: {
+    _modal: {
       key: 'modal-1',
       component: 'Posts/Show',
-      redirectURL: '/posts',
+      baseUrl: '/posts',
       props: { comments: [{ id: 1 }] },
     },
   },
@@ -22,10 +22,10 @@ const modalResponse = (overrides = {}) => ({
   component: 'Posts/Show',
   url: '/posts/2',
   props: {
-    modal: {
+    _modal: {
       key: 'modal-2',
       component: 'Posts/Show',
-      redirectURL: '/posts',
+      baseUrl: '/posts',
       props: { comments: [{ id: 2 }] },
     },
   },
@@ -35,7 +35,7 @@ const modalResponse = (overrides = {}) => ({
 const partialResponse = (overrides = {}) => ({
   component: 'Posts/Index',
   url: '/posts/1',
-  props: { modal: { component: 'Posts/Show', props: { comments: [{ id: 2 }] } } },
+  props: { _modal: { component: 'Posts/Show', props: { comments: [{ id: 2 }] } } },
   ...overrides,
 })
 
@@ -44,57 +44,50 @@ test('a modal opens over the page on the screen', () => {
 
   assert.equal(page.component, 'Posts/Index')
   assert.deepEqual(page.props.posts, [{ id: 1 }])
-  assert.equal(page.props.modal.key, 'modal-2')
-  assert.deepEqual(page.props.modal.props.comments, [{ id: 2 }])
+  assert.equal(page.props._modal.key, 'modal-2')
+  assert.deepEqual(page.props._modal.props.comments, [{ id: 2 }])
 })
 
 test('the props of a new modal are not merged into those of the previous one', () => {
-  const page = applyBackdrop(pageWithModal(), modalResponse({ mergeProps: ['modal.props.comments'] }))
+  const page = applyBackdrop(pageWithModal(), modalResponse({ mergeProps: ['_modal.props.comments'] }))
 
   assert.deepEqual(page.mergeProps, [])
 })
 
-test('the props of a modal that shows validation errors instead of another one are not merged', () => {
-  const response = modalResponse({ mergeProps: ['modal.props.comments'] })
-  Object.assign(response.props.modal, { key: 'modal-1', component: 'Posts/Edit' })
-
-  assert.deepEqual(applyBackdrop(pageWithModal(), response).mergeProps, [])
-})
-
 test('a partial reload of the same modal merges its props', () => {
-  const page = applyBackdrop(pageWithModal(), partialResponse({ mergeProps: ['modal.props.comments'] }))
+  const page = applyBackdrop(pageWithModal(), partialResponse({ mergeProps: ['_modal.props.comments'] }))
 
-  assert.deepEqual(page.mergeProps, ['modal.props.comments'])
+  assert.deepEqual(page.mergeProps, ['_modal.props.comments'])
 })
 
 test('a partial reload of the page and the modal merges the props of the modal', () => {
   const page = applyBackdrop(pageWithModal(), partialResponse({
-    props: { posts: [], modal: { props: { comments: [{ id: 2 }] } } },
-    mergeProps: ['modal.props.comments'],
+    props: { posts: [], _modal: { props: { comments: [{ id: 2 }] } } },
+    mergeProps: ['_modal.props.comments'],
   }))
 
-  assert.deepEqual(page.mergeProps, ['modal.props.comments'])
+  assert.deepEqual(page.mergeProps, ['_modal.props.comments'])
 })
 
 test('metadata of the page is kept, except for that of the previous modal', () => {
   const page = applyBackdrop(
     pageWithModal({
-      deferredProps: { default: ['modal.props.old', 'stats'], other: ['modal.props.old'] },
-      scrollProps: { posts: { pageName: 'page' }, 'modal.props.old': { pageName: 'oldPage' } },
-      onceProps: { countries: { prop: 'countries' }, old: { prop: 'modal.props.old' } },
+      deferredProps: { default: ['_modal.props.old', 'stats'], other: ['_modal.props.old'] },
+      scrollProps: { posts: { pageName: 'page' }, '_modal.props.old': { pageName: 'oldPage' } },
+      onceProps: { countries: { prop: 'countries' }, old: { prop: '_modal.props.old' } },
       sharedProps: ['auth'],
     }),
     modalResponse({
-      deferredProps: { default: ['modal.props.stats'] },
-      scrollProps: { 'modal.props.items': { pageName: 'itemsPage' } },
+      deferredProps: { default: ['_modal.props.stats'] },
+      scrollProps: { '_modal.props.items': { pageName: 'itemsPage' } },
       sharedProps: ['errors'],
     }),
   )
 
-  assert.deepEqual(page.deferredProps, { default: ['stats', 'modal.props.stats'] })
+  assert.deepEqual(page.deferredProps, { default: ['stats', '_modal.props.stats'] })
   assert.deepEqual(page.scrollProps, {
     posts: { pageName: 'page' },
-    'modal.props.items': { pageName: 'itemsPage' },
+    '_modal.props.items': { pageName: 'itemsPage' },
   })
   assert.deepEqual(page.onceProps, { countries: { prop: 'countries' } })
   assert.deepEqual(page.sharedProps, ['auth', 'errors'])
@@ -121,8 +114,8 @@ test('a page leaves out the deferred props of a modal that a partial visit close
   const currentPage = {
     component: 'Posts/Index',
     url: '/posts',
-    props: { posts: [], modal: null },
-    initialDeferredProps: { default: ['stats', 'modal.props.history'] },
+    props: { posts: [], _modal: null },
+    initialDeferredProps: { default: ['stats', '_modal.props.history'] },
   }
   const page = applyBackdrop(currentPage, modalResponse())
 
@@ -130,19 +123,10 @@ test('a page leaves out the deferred props of a modal that a partial visit close
   assert.deepEqual(page.initialDeferredProps, { default: ['stats'] })
 })
 
-test('a modal closes to the page it opened over as that page is now', () => {
-  const opened = applyBackdrop({ component: 'Posts/Index', url: '/posts?page=2', props: {} }, modalResponse())
-  const reloaded = applyBackdrop(opened, partialResponse(), '/posts?page=2&search=ann')
-
-  assert.equal(closeURL(opened.props.modal), '/posts')
-  assert.equal(closeURL({ ...opened.props.modal, redirectURL: '/posts?page=2' }), 'https://app.test/posts?page=2')
-  assert.equal(closeURL({ ...reloaded.props.modal, redirectURL: '/posts?page=2' }), 'https://app.test/posts?page=2&search=ann')
-})
-
 test('the deferred props of a modal are loaded again when coming back to it', () => {
-  const currentPage = pageWithModal({ initialDeferredProps: { default: ['posts', 'modal.props.old'] } })
-  const page = applyBackdrop(currentPage, modalResponse({ deferredProps: { default: ['modal.props.stats'] } }))
-  const expected = { default: ['posts', 'modal.props.stats'] }
+  const currentPage = pageWithModal({ initialDeferredProps: { default: ['posts', '_modal.props.old'] } })
+  const page = applyBackdrop(currentPage, modalResponse({ deferredProps: { default: ['_modal.props.stats'] } }))
+  const expected = { default: ['posts', '_modal.props.stats'] }
 
   assert.deepEqual(page.initialDeferredProps, expected)
   // Inertia takes them from the current page when the response is partial.
@@ -158,7 +142,7 @@ test('a partial reload does not request the deferred props of the page again', (
   assert.equal(page.deferredProps, undefined)
 })
 
-test('a partial reload keeps shared props that are excluded from modals', () => {
+test('a partial reload keeps shared props that the route of the modal does not have', () => {
   const page = applyBackdrop(pageWithModal({ sharedProps: ['auth'] }), partialResponse({ sharedProps: ['errors'] }))
 
   assert.deepEqual(page.sharedProps, ['auth', 'errors'])
@@ -172,9 +156,9 @@ test('modals remember the URL of the page beneath them', () => {
   assert.equal(backdropURL(applyBackdrop(first, modalResponse())), '/posts?page=2')
 })
 
-test('the server renders the last close URL beneath a modal that opened directly', () => {
-  const page = (modal) => ({ url: '/posts/1', props: { modal } })
+test('the page beneath a modal that opened directly is the last close URL', () => {
+  const page = (modal) => ({ url: '/posts/1', props: { _modal: modal } })
 
-  assert.equal(backdropURL(page({ redirectURL: '/posts' })), '/posts')
-  assert.equal(backdropURL(page({ redirectURL: '/posts/2', redirectStack: ['/posts'] })), '/posts')
+  assert.equal(backdropURL(page({ baseUrl: '/posts' })), '/posts')
+  assert.equal(backdropURL(page({ baseUrl: '/posts/2', closeURLs: ['/posts/2', '/posts'] })), '/posts')
 })

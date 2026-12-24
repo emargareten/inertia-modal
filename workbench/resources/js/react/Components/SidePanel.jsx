@@ -7,7 +7,7 @@ import { useEffect } from 'react'
  * filter and open other tasks while it is open.
  */
 export default function SidePanel({ label, children }) {
-  const { show, close, redirect } = useModal()
+  const { show, close, leave } = useModal()
 
   useEffect(() => {
     // Escape clears a search field, such as the one of the page next to the panel.
@@ -19,7 +19,7 @@ export default function SidePanel({ label, children }) {
   }, [close])
 
   return (
-    <Transition appear show={show} afterLeave={() => redirect()}>
+    <Transition appear show={show} afterLeave={() => leave()}>
       <aside
         aria-label={label}
         className="fixed top-14 right-0 bottom-0 z-10 w-full max-w-md overflow-y-auto border-l border-tile-200 bg-white p-6 shadow-xl transition duration-200 ease-out data-closed:translate-x-6 data-closed:opacity-0 data-leave:duration-150 data-leave:ease-in"

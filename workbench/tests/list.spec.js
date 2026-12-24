@@ -2,7 +2,10 @@ import { closeTask, expect, holdBack, openTask, taskList, taskPanel, test } from
 
 const show = (page, status) => page.getByRole('group', { name: 'Show' }).getByText(status).click()
 
+// Waits for the deferred counts, since Inertia may load two pages at once when another answer
+// arrives together with a page of the list.
 const scrollToEnd = async (page, count) => {
+  await expect(page.getByText('Counting tasks…')).toHaveCount(0)
   await taskList(page).last().scrollIntoViewIfNeeded()
   await expect(taskList(page)).toHaveCount(count)
 }

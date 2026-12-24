@@ -1,16 +1,17 @@
 import { router, usePage } from '@inertiajs/vue3'
-import { computed, defineAsyncComponent, h, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, getCurrentInstance, h, inject, nextTick, provide, ref, watch } from 'vue'
+import { isServerRendered } from '../core/backdropLoader.js'
 import { createModalController } from '../core/modalController.js'
 import { loadModal } from '../core/resolver.js'
 
 const page = usePage()
-const modal = computed(() => page.props?.modal)
+const modal = computed(() => page.props?._modal)
 const props = computed(() => modal.value?.props)
 
 const show = ref(false)
 const vnode = ref()
 
-// The key, name and component of the modal that was rendered last.
+// The key and component of the modal that was rendered last.
 let rendered = {}
 
 const controller = createModalController({
@@ -23,13 +24,11 @@ const controller = createModalController({
       return
     }
 
-    const { key, component: name } = current
+    const { key } = current
 
     // Keep the component of the same modal, since another one would mount it again.
-    if (key !== rendered.key || name !== rendered.name) {
-      const component = loadModal(current).component ?? defineAsyncComponent(() => loadModal(current).promise)
-
-      rendered = { key, name, component }
+    if (key !== rendered.key) {
+      rendered = { key, component: loadModal(current).component ?? defineAsyncComponent(() => loadModal(current).promise) }
     }
 
     vnode.value = h(rendered.component, { ...current.props, key })
@@ -48,4 +47,38 @@ if (typeof window !== 'undefined') {
   watch(modal, () => controller.update(), { deep: 2, immediate: true })
 }
 
-export const useModal = () => ({ show, vnode, close: controller.close, redirect: controller.redirect, props })
+/**
+ * Render the modal of the first page along with that page, when Inertia already loaded its
+ * component. HTML from a server has the modal in it, and has to match what renders first.
+ */
+export const startWith = (component) => {
+  rendered = { key: modal.value.key, component }
+  controller.update()
+  show.value = isServerRendered()
+}
+
+const onScreen = { show, vnode, close: controller.close, leave: controller.leave, props }
+
+const SERVER_MODAL = Symbol('inertia-modal on a server')
+
+/**
+ * Give what a server renders the modal of its own page. The server may render the pages of
+ * other users at the same time, such as while a component waits for data, and then `usePage()`
+ * has another page. The modal only shows when it was opened directly, since it comes after the
+ * page otherwise.
+ */
+export const provideServerModal = (component) => {
+  const current = modal.value
+  const isShown = Boolean(current?.direct)
+
+  provide(SERVER_MODAL, {
+    ...onScreen,
+    show: ref(isShown),
+    vnode: ref(isShown && component ? h(component, { ...current.props, key: current.key }) : undefined),
+    props: computed(() => current?.props),
+  })
+}
+
+export const useModal = () => ({
+  ...(typeof window === 'undefined' && getCurrentInstance() ? inject(SERVER_MODAL, onScreen) : onScreen),
+})
