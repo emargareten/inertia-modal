@@ -84,7 +84,7 @@ test('a modal has the same page and modal behind it after a refresh', async () =
     openedOver: '/items',
   })
 
-  useModal().redirect()
+  useModal().leave()
   await settle()
 
   assert.equal(tab.url, `${origin}/items/1`)

@@ -136,10 +136,10 @@ import { Dialog, DialogPanel, Transition } from '@headlessui/react'
 import { useModal } from 'inertia-modal/react'
 
 export default function ModalDialog({ children }) {
-  const { show, close, redirect } = useModal()
+  const { show, close, leave } = useModal()
 
   return (
-    <Transition appear show={show} afterLeave={() => redirect()}>
+    <Transition appear show={show} afterLeave={() => leave()}>
       <Dialog className="relative z-10" onClose={close}>
         <DialogPanel className="mx-auto max-w-lg rounded-2xl bg-white p-6">{children}</DialogPanel>
       </Dialog>
@@ -191,7 +191,7 @@ export default function Providers({ children }) {
 setupModal(<App {...props} />, { wrapper: Providers })
 ```
 
-The wrapper renders around a modal for as long as that is mounted. A modal stays mounted until it calls `redirect()`, also when the user goes to another page, so that it can animate out there as well. Keep a toaster in the layout, since a second one in the wrapper shows every message twice. Providers that you put around Inertia's `App` itself reach modals without a wrapper.
+The wrapper renders around a modal for as long as that is mounted. A modal stays mounted until it calls `leave()`, also when the user goes to another page, so that it can animate out there as well. Keep a toaster in the layout, since a second one in the wrapper shows every message twice. Providers that you put around Inertia's `App` itself reach modals without a wrapper.
 
 Elements of the layout are not there yet when a modal is [opened directly](#opening-a-modal-directly). So give a `<Teleport>` in Vue, or a portal in React, a target outside the layout, such as `body` or an element in your root template.
 
@@ -238,7 +238,7 @@ The package is **headless**: you have full control over the look of your modals,
 
 - `show`: whether the modal should be visible
 - `close()`: hide the modal, so that it can animate out
-- `redirect(options)`: leave the modal and go back to the page it was opened from
+- `leave(options)`: leave the modal and go back to the page it was opened from
 - `props`: the props of the modal
 
 This example uses [Headless UI](https://headlessui.com/v1/vue/dialog):
@@ -247,7 +247,7 @@ This example uses [Headless UI](https://headlessui.com/v1/vue/dialog):
 <template>
   <TransitionRoot appear as="template" :show="show">
     <Dialog as="div" class="relative z-10" @close="close">
-      <TransitionChild @after-leave="redirect" as="template">
+      <TransitionChild @after-leave="leave" as="template">
         <div class="fixed inset-0 bg-black/75 transition-opacity" />
       </TransitionChild>
 
@@ -271,16 +271,16 @@ This example uses [Headless UI](https://headlessui.com/v1/vue/dialog):
 import { TransitionRoot, TransitionChild, Dialog, DialogPanel, DialogTitle } from '@headlessui/vue'
 import { useModal } from 'inertia-modal/vue'
 
-const { show, close, redirect } = useModal()
+const { show, close, leave } = useModal()
 </script>
 ```
 
 ### Closing a modal
 
-`redirect()` visits the page the modal was opened from, or the base URL when the modal was opened directly. When the modal closes to the page behind it, and props of that page were loaded with other data while the modal was open, such as a filter, it visits the page with that data. It accepts all [visit options](https://inertiajs.com/manual-visits) of Inertia:
+`leave()` visits the page the modal was opened from, or the base URL when the modal was opened directly. When the modal closes to the page behind it, and props of that page were loaded with other data while the modal was open, such as a filter, it visits the page with that data. It accepts all [visit options](https://inertiajs.com/manual-visits) of Inertia:
 
 ```javascript
-redirect({ onSuccess: () => console.log('Closed') })
+leave({ onSuccess: () => console.log('Closed') })
 ```
 
 When the visit is cancelled, such as by an `onBefore` callback that returns `false`, the modal stays open. It opens again when the visit fails.
@@ -341,7 +341,7 @@ const total = computed(() => props.users.length) // is updated
 To mount the page again, pass a function, since a plain `false` is the same as Inertia's default. `preserveScroll` works the same way:
 
 ```javascript
-redirect({ preserveState: () => false })
+leave({ preserveState: () => false })
 ```
 
 The page is always reset when the modal closes to another page.
@@ -369,12 +369,12 @@ The callbacks of the visit belong to the request of the modal, so `onSuccess` ma
 
 #### Refreshing the page
 
-Call `refreshBackdrop()` to load the page behind the modal again when the modal opens:
+Call `refreshPage()` to load the page behind the modal again when the modal opens:
 
 ```php
 return Inertia::modal('Users/Show', ['user' => $user])
     ->baseRoute('users.index')
-    ->refreshBackdrop();
+    ->refreshPage();
 ```
 
 The modal shows first. The browser then loads the page in a request of its own, and the page keeps its scroll position and state. Reloading the modal, such as with `router.reload()` or polling, doesn't load the page again.
@@ -389,7 +389,7 @@ return Inertia::modal('Users/Show', ['user' => $user])
     ->forceBase();
 ```
 
-Together with `refreshBackdrop()`, the page of the base URL also takes the place of the page behind the modal, while the modal stays open.
+Together with `refreshPage()`, the page of the base URL also takes the place of the page behind the modal, while the modal stays open.
 
 Both methods accept a boolean.
 

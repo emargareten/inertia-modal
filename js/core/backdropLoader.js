@@ -22,7 +22,7 @@ export const isDirect = (page) => Boolean(page?.props?._modal?.direct)
 
 /**
  * Where the page behind the modal has to load from, when it isn't there yet, or has to load again
- * since the modal asked for that with `refreshBackdrop()`.
+ * since the modal asked for that with `refreshPage()`.
  */
 const neededPage = (page) => {
   const { refresh } = page?.props?._modal ?? {}

@@ -91,7 +91,7 @@ export const restoreModal = (page) => {
   const { closeURLs: urls, backdropURL, openedOver, isOther } = remembered
 
   // This modal always shows its base page, while it did not open yet, or that page failed.
-  if (modal.forceBase && modal.refreshBackdrop && (isOther || !isSamePath(backdropURL, modal.baseURL))) {
+  if (modal.forceBase && modal.refreshPage && (isOther || !isSamePath(backdropURL, modal.baseURL))) {
     return
   }
 

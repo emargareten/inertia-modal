@@ -5,10 +5,10 @@ import { useModal } from 'inertia-modal/react'
  * A modal as a dialog. It leaves the modal once it has animated out.
  */
 export default function ModalDialog({ title, children }) {
-  const { show, close, redirect } = useModal()
+  const { show, close, leave } = useModal()
 
   return (
-    <Transition appear show={show} afterLeave={() => redirect()}>
+    <Transition appear show={show} afterLeave={() => leave()}>
       <Dialog className="relative z-30" onClose={close}>
         <TransitionChild>
           <div className="fixed inset-0 bg-tile-950/45 transition duration-200 data-closed:opacity-0 data-leave:duration-150" />

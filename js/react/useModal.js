@@ -52,7 +52,7 @@ export const useModalState = () => {
 
 /**
  * The modal on the screen: whether it shows, the props of the modal of the page, and how to
- * close it. `close()` hides it, such as for a transition, and `redirect()` visits the URL it
+ * close it. `close()` hides it, such as for a transition, and `leave()` visits the URL it
  * closes to. The props come from the page that React renders, like in Vue, so they are the
  * same on the server, and follow every page.
  */
@@ -60,5 +60,5 @@ export const useModal = () => {
   const { show } = useModalState()
   const page = usePage()
 
-  return { show, props: page.props._modal?.props, close: controller.close, redirect: controller.redirect }
+  return { show, props: page.props._modal?.props, close: controller.close, leave: controller.leave }
 }

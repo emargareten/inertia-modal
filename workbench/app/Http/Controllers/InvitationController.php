@@ -24,7 +24,7 @@ class InvitationController
     {
         return Inertia::modal('Invitations/Show', ['person' => $person->only('id', 'name', 'role')])
             ->baseRoute('people.index')
-            ->refreshBackdrop()
+            ->refreshPage()
             ->forceBase();
     }
 }

@@ -61,7 +61,7 @@ export const startWith = (component) => {
   show.value = isServerRendered()
 }
 
-const onScreen = { show, vnode, close: controller.close, redirect: controller.redirect, props }
+const onScreen = { show, vnode, close: controller.close, leave: controller.leave, props }
 
 const SERVER_MODAL = Symbol('inertia-modal on a server')
 

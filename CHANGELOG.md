@@ -20,7 +20,8 @@ All notable changes to `inertia-modal` will be documented in this file.
   - When the base URL redirects, the modal stays open over the page it leads to.
   - A refresh keeps the page that was behind the modal and the modals beneath it, instead of going back to the base URL. So does the full page load after a deploy changed the assets.
   - When the modal and the page behind it both set a title with `<Head>`, the browser shows the one of the page.
-- `refreshBackdrop()` shows the modal first. The browser then loads the page behind it from its own URL, instead of the server rendering both in one response.
+- `redirect()` of `useModal()` is now `leave()`, and `refreshBackdrop()` is now `refreshPage()`. Both take the same options as before. Change them in your modal components and controllers.
+- `refreshPage()` shows the modal first. The browser then loads the page behind it from its own URL, instead of the server rendering both in one response.
   - The page keeps its scroll position and state. With `forceBase()`, another page still starts from scratch.
   - `router.reload()` and polling without `only` no longer load the page again.
   - When the page fails to load, the modal stays open over the page that was already there.

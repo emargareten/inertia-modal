@@ -18,9 +18,9 @@ const { setupModal, useModal } = await import('./react/index.js')
 const { root, shows } = await import('./testing/reactRenderer.js')
 
 const Task = () => {
-  const { redirect } = useModal()
+  const { leave } = useModal()
 
-  useEffect(() => redirect(), [])
+  useEffect(() => leave(), [])
 
   return h('dialog', null, 'Task 5')
 }

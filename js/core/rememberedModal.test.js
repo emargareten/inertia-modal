@@ -53,12 +53,12 @@ test('a modal keeps what is behind it when the browser loads it again', () => {
     closeURLs: undefined, backdropURL: '/items?filter=done', openedOver: '/items',
   })
 
-  // Together with `refreshBackdrop()`, it also shows its base page, which may not have arrived yet.
-  const forced = { ...fresh, forceBase: true, refreshBackdrop: true }
+  // Together with `refreshPage()`, it also shows its base page, which may not have arrived yet.
+  const forced = { ...fresh, forceBase: true, refreshPage: true }
 
   assert.deepEqual(load('/tasks/5', forced), unknown)
   assert.equal(load('/tasks/5', { ...forced, baseURL: url('/items') }).backdropURL, '/items?filter=done')
-  assert.deepEqual(load('/tasks/5', { ...fresh, refreshBackdrop: true }), remembered)
+  assert.deepEqual(load('/tasks/5', { ...fresh, refreshPage: true }), remembered)
 
   // The page behind it is about to make way for the base page.
   open({ ...task, props: { _modal: { ...task.props._modal, refresh: { key: 'task', url: url('/items?filter=new') } } } })
@@ -97,11 +97,11 @@ test('a modal that is about to load in full closes to where it would have withou
   assert.deepEqual(next('https://login.test/items/1'), unknown)
 })
 
-test('a modal that is about to load in full gets its own base page with `refreshBackdrop()` and `forceBase()`', () => {
+test('a modal that is about to load in full gets its own base page with `refreshPage()` and `forceBase()`', () => {
   const next = (page) => {
     rememberNextModal(page, url('/tasks/5'), {})
 
-    return load('/tasks/5', { ...fresh, baseURL: url('/items?filter=new'), forceBase: true, refreshBackdrop: true }).backdropURL
+    return load('/tasks/5', { ...fresh, baseURL: url('/items?filter=new'), forceBase: true, refreshPage: true }).backdropURL
   }
 
   assert.equal(next({ url: '/items?filter=old', props: {} }), undefined)

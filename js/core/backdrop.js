@@ -145,7 +145,7 @@ export const moveBackdrop = (page, url) => ({
  *   flashed to the session for only that response.
  */
 const refreshFor = (page, { _modal: modal, ...shared }) => {
-  const refresh = modal?.refreshBackdrop
+  const refresh = modal?.refreshPage
     ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseURL, backdropURL(page)) ? modal.baseURL : undefined }
     : page.props._modal?.refresh
 
@@ -170,7 +170,7 @@ export const applyBackdrop = (currentPage, response, headers = {}) => {
   }
 
   if (modal || currentModal) {
-    const { refreshBackdrop, ...shown } = modal ?? currentModal
+    const { refreshPage, ...shown } = modal ?? currentModal
 
     response.props._modal = {
       ...shown,
@@ -331,7 +331,7 @@ export const withoutBackdrop = (page) => {
  * the ones that were on the screen when it was requested.
  */
 export const addPage = (page, response, loadedFrom, propsBefore) => {
-  const { direct, refresh, refreshBackdrop, flash, ...modal } = page.props._modal
+  const { direct, refresh, refreshPage, flash, ...modal } = page.props._modal
 
   // Anything but the shared props is something that the app changed while there was no page yet,
   // such as with `router.replaceProp()`.

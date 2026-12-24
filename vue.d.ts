@@ -23,6 +23,6 @@ export function useModal(): {
     show: Ref<boolean>
     vnode: Ref<VNode | false | undefined>
     close: () => void
-    redirect: (options?: Parameters<typeof router.visit>[1]) => void
+    leave: (options?: Parameters<typeof router.visit>[1]) => void
     props: Ref<Record<string, unknown> | undefined>
 }

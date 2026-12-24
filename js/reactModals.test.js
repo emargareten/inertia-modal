@@ -95,7 +95,7 @@ test('the wrapper stays when another modal opens, and goes with the last one', a
 
   assert.equal(wrappersRemoved, removed)
 
-  current.redirect()
+  current.leave()
   await shows('<div><main><p>Items</p></main></div>', list)
 })
 
@@ -106,7 +106,7 @@ test('a modal opens over a page with another layout', async () => {
   router.visit(`${origin}/items/1`)
   await shows('<div><p>Login</p><section title="/items/1"><dialog>1,nl,dark</dialog></section></div>')
 
-  current.redirect()
+  current.leave()
   await shows('<div><p>Login</p></div>', login)
 })
 
