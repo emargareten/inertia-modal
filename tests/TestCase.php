@@ -3,7 +3,6 @@
 namespace Emargareten\InertiaModal\Tests;
 
 use Emargareten\InertiaModal\InertiaModalServiceProvider;
-use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
@@ -33,22 +32,12 @@ class TestCase extends Orchestra
             ->group(function () {
                 Route::get('/', fn () => inertia()->render('Home'))->name('home');
                 Route::get('posts', [PostController::class, 'index'])->name('posts.index');
-                Route::get('posts-cookie-backdrop', [PostController::class, 'cookieBackdrop'])
-                    ->middleware(EncryptCookies::class)
-                    ->name('posts.cookie-backdrop');
-                Route::get('posts-with-middleware', [PostController::class, 'index'])
-                    ->middleware(BaseMiddleware::class)
-                    ->name('posts.middleware');
                 Route::get('posts-with-url-resolver', [PostController::class, 'index'])
                     ->middleware(UrlResolverMiddleware::class)
                     ->name('posts.url-resolver');
                 Route::get('posts/{post}/url-resolver', [PostController::class, 'urlResolver'])
                     ->middleware(UrlResolverMiddleware::class)
                     ->name('posts.show.url-resolver');
-                Route::get('posts/{post}/cookies', [PostController::class, 'cookies'])
-                    ->middleware(EncryptCookies::class)
-                    ->name('posts.show.cookies');
-                Route::get('posts/{post}/middleware', [PostController::class, 'middleware'])->name('posts.show.middleware');
                 Route::get('posts/{post}/features', [PostController::class, 'features'])->name('posts.features');
                 Route::get('posts/{post}/enum', [PostController::class, 'enum'])->name('posts.enum');
                 Route::get('posts/{post}/nested-dot', [PostController::class, 'nestedDotProps'])->name('posts.nested-dot');

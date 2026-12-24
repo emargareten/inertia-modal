@@ -1013,6 +1013,20 @@ test('a prefetched modal is not used after the page behind it changed with valid
   assert.deepEqual(currentPage().props.items, [1, 2])
 })
 
+test('closing leads to the fragment of the page behind the modal, also when a part of it loaded again', async () => {
+  for (const status of ['open', 'closed']) {
+    server.respond = (request) => request.url.startsWith(item) ? modalPage(request) : listPage(request.url)
+    await visit(`${list}#archive`)
+    await visit(item)
+    server.respond = partOfList
+    await reload({ only: ['items'], data: { status } })
+    server.respond = (request) => listPage(request.url)
+    await close()
+
+    assert.equal(tab.url, `${origin}/items?status=${status}#archive`)
+  }
+})
+
 test('a filter of the page behind a modal is kept by another modal that replaces it', async () => {
   const filtered = `${origin}/items?status=closed`
 
@@ -1053,6 +1067,44 @@ test('a modal that always closes to its base URL does so from a page at the same
 
   assert.equal(await countMounts(close), 1)
   assert.equal(server.requests.at(-1).url, base)
+})
+
+test('big integers arrive in a modal, and in the page while a modal is open', async () => {
+  const encoded = { $bigint: '9007199254740993' }
+
+  server.respond = (request) => request.url === list
+    ? listPage(list, { props: { errors: {}, items: [encoded] }, preserveBigIntegers: true })
+    : modalPage(request, {
+      props: { errors: {}, modal: { component: 'Dialog', key: 'big', redirectURL: list, props: { id: encoded } } },
+      preserveBigIntegers: true,
+    })
+  await visit(item)
+
+  assert.equal(currentPage().props.modal.props.id, 9007199254740993n)
+
+  await close()
+
+  assert.deepEqual(currentPage().props.items, [9007199254740993n])
+
+  // Without the option of Inertia, it is data like any other.
+  server.respond = (request) => modalPage(request, {
+    props: { errors: {}, modal: { component: 'Dialog', key: 'plain', redirectURL: list, props: { id: encoded } } },
+  })
+  await visit(item)
+
+  assert.deepEqual(currentPage().props.modal.props.id, encoded)
+})
+
+test('the page behind a modal keeps its live props', async () => {
+  const liveProps = { items: { channel: 'items' } }
+
+  server.respond = (request) => request.url === list ? listPage(list, { liveProps }) : modalPage(request)
+  await visit(home)
+  await visit(list)
+  await visit(item)
+
+  assert.ok(currentPage().props.modal)
+  assert.deepEqual(currentPage().liveProps, liveProps)
 })
 
 test('a modal does not load the deferred props of a modal that a partial visit closed', async () => {
@@ -1151,6 +1203,27 @@ test('a filter that was applied while a modal is open can go back to the value i
   await filterBy('open')
   assert.equal(reloadedFrom(), list)
   assert.equal(useModal().show.value, true)
+})
+
+test('a refresh finds the modal at its latest URL, also when nothing but that changed', async () => {
+  const remembered = () => JSON.parse(window.sessionStorage.getItem('inertia-modal-open'))
+
+  await visit(item)
+  assert.equal(remembered().url, item)
+
+  // Such as a search in the modal with the same results. Inertia then keeps the modal it had.
+  const { modal } = currentPage().props
+
+  server.respond = (request) => partialModalPage(request, { props: { errors: {}, modal: { component: 'Dialog', props: {} } } })
+  await visit(`${item}?search=none`, { only: ['modal.props.item'], preserveState: true, replace: true })
+
+  assert.equal(currentPage().props.modal, modal)
+  assert.equal(tab.url, `${item}?search=none`)
+  assert.equal(remembered().url, tab.url)
+
+  server.respond = respond
+  await close()
+  assert.equal(remembered(), null)
 })
 
 describe('a modal at the path of its page', () => {

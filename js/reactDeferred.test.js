@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
-import { Window } from 'happy-dom'
+import { test } from 'node:test'
 import { origin, server } from './testing/browser.js'
 
 // Its own app, which opens a modal directly. Inertia looks for a browser while it loads,
-// so it comes after the fake one. React renders into a document of its own.
-const { createInertiaApp, router } = await import('@inertiajs/react')
+// so it comes after the fake one.
+const { createInertiaApp } = await import('@inertiajs/react')
 const { createElement: h, lazy, Suspense } = await import('react')
-const { createRoot } = await import('react-dom/client')
 const { setupModal } = await import('./react/index.js')
+const { root, until } = await import('./testing/reactRenderer.js')
 
 const firstPage = {
   component: 'Items/Index',
@@ -43,13 +42,6 @@ const Show = ({ title }) => h('dialog', null, title)
 
 const resolve = (name) => name === 'Items/Show' ? Show : Index
 
-const root = createRoot(new Window().document.createElement('div'))
-
-after(() => {
-  root.unmount()
-  router.flushAll()
-})
-
 test('the deferred props of a modal opened directly tell the server about the modal', async () => {
   await createInertiaApp({
     page: firstPage,
@@ -60,10 +52,7 @@ test('the deferred props of a modal opened directly tell the server about the mo
     },
   })
 
-  for (let tries = 0; server.requests.length === 0; tries++) {
-    assert.ok(tries < 200, 'Timed out')
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
+  await until(() => server.requests.length > 0)
 
   loadLayout?.()
 

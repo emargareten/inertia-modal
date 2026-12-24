@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
-import { Window } from 'happy-dom'
+import { test } from 'node:test'
 import { origin, server, tab } from './testing/browser.js'
 
 // Runs the React adapter inside a real Inertia app. Inertia looks for a browser while it
-// loads, so it comes after the fake one. React renders into a document of its own.
+// loads, so it comes after the fake one.
 const { createInertiaApp, Deferred, router, usePage } = await import('@inertiajs/react')
 const { createElement: h, memo, Suspense, use, useEffect, useState, useSyncExternalStore } = await import('react')
-const { createRoot } = await import('react-dom/client')
 const { modalData, setupModal, useModal } = await import('./react/index.js')
+const { container, root, until } = await import('./testing/reactRenderer.js')
 
 const list = `${origin}/items`
 const item = `${origin}/items/1`
@@ -223,9 +222,6 @@ const resolve = (name) => {
   return { 'Items/Show': Show, 'Notes/Show': Note, Settings, Stats, Login }[name] ?? Index
 }
 
-const container = new Window().document.createElement('div')
-const root = createRoot(container)
-
 await createInertiaApp({
   page: loginPage(),
   progress: false,
@@ -235,14 +231,6 @@ await createInertiaApp({
   },
 })
 
-/** Wait until the condition holds, as React and Inertia work in the background. */
-const until = async (condition) => {
-  for (let tries = 0; !condition(); tries++) {
-    assert.ok(tries < 200, 'Timed out')
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-}
-
 const dialog = () => container.querySelector('dialog')
 
 /** Remove the modal once it has left the screen, like a modal does after its transition. */
@@ -251,11 +239,6 @@ const removeModal = async () => {
   modal.redirect()
   await until(() => dialog() === null)
 }
-
-after(() => {
-  root.unmount()
-  router.flushAll()
-})
 
 test('a modal opens over the first page', async () => {
   await until(() => container.textContent === 'Login')

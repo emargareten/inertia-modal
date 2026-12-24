@@ -1,3 +1,4 @@
+import { readStored, store } from './storage.js'
 import { isSameURL } from './url.js'
 
 const STORAGE_KEY = 'inertia-modal-entries'
@@ -15,23 +16,10 @@ if (typeof window !== 'undefined') {
 // Tells which pages are in the history of the browser (Navigation API).
 const canReadHistory = () => Boolean(window.navigation?.currentEntry)
 
-// The keys of the history entries that show a modal. Kept in the session storage,
-// since history entries outlive a page refresh.
-const readModalEntries = () => {
-  try {
-    return JSON.parse(window.sessionStorage.getItem(STORAGE_KEY)) || []
-  } catch {
-    return []
-  }
-}
-
-const writeModalEntries = (keys) => {
-  try {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(keys))
-  } catch {
-    // Without storage, only the entry right before the modal can be recognized.
-  }
-}
+// The keys of the history entries that show a modal. Kept in the session storage, since history
+// entries outlive a page refresh. Without it, only the entry right before the modal can be
+// recognized.
+const readModalEntries = () => readStored(STORAGE_KEY) ?? []
 
 /**
  * Remember whether the current history entry shows a modal.
@@ -51,7 +39,7 @@ export const trackEntry = (hasModal) => {
   const existing = window.navigation.entries().map((entry) => entry.key)
   const others = tracked.filter((other) => other !== key && existing.includes(other))
 
-  writeModalEntries(hasModal ? [...others, key] : others)
+  store(STORAGE_KEY, hasModal ? [...others, key] : others)
 }
 
 /**

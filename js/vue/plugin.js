@@ -1,8 +1,12 @@
 import { App, http, router, usePage } from '@inertiajs/vue3'
-import { cloneVNode, h, inject, isVNode, toRaw, watch } from 'vue'
+import { cloneVNode, getCurrentInstance, h, inject, isVNode, toRaw, watch } from 'vue'
+import { isDirect } from '../core/directOpen.js'
+import { restoreModal } from '../core/rememberedModal.js'
 import { setResolver } from '../core/resolver.js'
 import { followVisits } from '../core/visits.js'
 import { Modals } from './Modals.js'
+import { dropTeleportedModal } from './teleport.js'
+import { provideServerModal, startWith } from './useModal.js'
 
 const MODALS = Symbol('inertia-modal')
 let rendersModals = false
@@ -20,17 +24,34 @@ const renderModals = () => {
 
   App.setup = (props, context) => {
     const options = inject(MODALS, null)
+
+    if (options && typeof window !== 'undefined') {
+      restoreModal(props.initialPage)
+    }
+
     const renderPage = setup(props, context)
 
     if (!options) {
       return renderPage
     }
 
+    // The page of a modal that was opened directly has the component of the modal. The app may
+    // load modals in another way than pages though.
+    const component = isDirect(usePage()) && !options.resolve ? props.initialComponent : undefined
+
+    // A server does not load components while it renders.
+    if (typeof window === 'undefined') {
+      provideServerModal(component)
+    } else if (component && !dropTeleportedModal(getCurrentInstance().vnode.el)) {
+      startWith(component)
+    }
+
     return () => {
-      const page = renderPage()
+      // The page behind the modal is not there yet.
+      const page = isDirect(usePage()) ? null : renderPage()
 
       // Vue only passes on the attributes of `App` itself when that renders a single node.
-      return [isVNode(page) ? cloneVNode(page, context.attrs) : page, h(Modals, options)]
+      return [isVNode(page) ? cloneVNode(page, context.attrs) : page, h(Modals, { wrapper: options.wrapper })]
     }
   }
 
@@ -44,7 +65,7 @@ export const modal = {
 
     setResolver(resolve, (name, page = currentPage()) => router.resolveComponent(name, page))
     renderModals()
-    app.provide(MODALS, { wrapper })
+    app.provide(MODALS, { wrapper, resolve })
 
     // A server installs the plugin for every page it renders, but never visits one.
     if (typeof window === 'undefined') {

@@ -1,5 +1,6 @@
 import { leftOutBy } from './backdrop.js'
-import { BACKDROP_HEADER } from './modalHeaders.js'
+import { BACKDROP_HEADER, REDIRECT_HEADER } from './modalHeaders.js'
+import { rememberNextModal } from './rememberedModal.js'
 import { onThisOrigin } from './url.js'
 
 const LOCATION_HEADER = 'x-inertia-location'
@@ -61,11 +62,27 @@ export const sendToPages = ({ http, page: currentPage }) => {
     const { [BACKDROP_HEADER]: part, ...headers } = config.headers ?? {}
 
     if (!part) {
-      return client.request(config)
+      return client.request(config).catch((error) => {
+        const location = error.response?.headers[LOCATION_HEADER]
+
+        // Inertia is about to load this URL in full. It ignores the answer to a prefetch.
+        if (location && headers[REDIRECT_HEADER] && headers.Purpose !== 'prefetch') {
+          rememberNextModal(currentPage(), location, headers)
+        }
+
+        throw error
+      })
+    }
+
+    const send = (url) => client.request({ ...config, url: onThisOrigin(url), headers: { ...headers, ...part.headers } })
+
+    // This is for all of the page, and also takes the answers that Inertia counts as an error.
+    if (part.load) {
+      return part.load((url) => send(url).catch((error) => error.response ?? Promise.reject(error)))
     }
 
     try {
-      return receive(await client.request({ ...config, url: onThisOrigin(part.url), headers }), part)
+      return receive(await send(part.url), part)
     } catch (error) {
       if (error.response) {
         receive(error.response, part)

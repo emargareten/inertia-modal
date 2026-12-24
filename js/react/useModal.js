@@ -1,5 +1,6 @@
 import { router, usePage } from '@inertiajs/react'
 import { useSyncExternalStore } from 'react'
+import { isDirect, isServerRendered } from '../core/directOpen.js'
 import { createModalController } from '../core/modalController.js'
 import { currentPage } from './page.js'
 
@@ -30,7 +31,24 @@ const subscribe = (listener) => {
 
 const snapshot = () => state
 
-export const useModalState = () => useSyncExternalStore(subscribe, snapshot, snapshot)
+/**
+ * Start with the modal of the first page, when Inertia already loaded its component. HTML from
+ * a server has the modal in it, and has to match what renders first.
+ */
+export const startWith = (modal) => {
+  state = { modal, show: isServerRendered(), renders: 1 }
+}
+
+export const useModalState = () => {
+  const browserState = useSyncExternalStore(subscribe, snapshot, snapshot)
+  const page = usePage()
+
+  // A server renders pages of many users, who must not see each other's modals, so it only uses
+  // the page. It only shows a modal that was opened directly.
+  return typeof window === 'undefined' && isDirect(page)
+    ? { modal: page.props.modal, show: true, renders: 0 }
+    : browserState
+}
 
 /**
  * The modal on the screen: whether it shows, the props of the modal of the page, and how to

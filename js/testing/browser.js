@@ -31,7 +31,14 @@ export const settle = async () => {
 }
 
 const currentURL = () => entries[position]?.url ?? `${origin}/`
-const location = () => new URL(currentURL())
+const location = () => Object.assign(new URL(currentURL()), {
+  replace(url) {
+    tab.loaded.push(url)
+  },
+  reload() {
+    tab.loaded.push(currentURL())
+  },
+})
 
 const firePopstate = () => {
   browser.dispatchEvent(Object.assign(new Event('popstate'), { state: entries[position].state }))
@@ -82,6 +89,8 @@ const navigation = {
 
 /** What a test may look at or change in the browser. */
 export const tab = {
+  /** The URLs that the page asked the browser to load in full, in place of itself. */
+  loaded: [],
   get url() {
     return currentURL()
   },

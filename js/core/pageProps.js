@@ -1,4 +1,5 @@
-import { backdropURL, isModalPath, valueAt } from './backdrop.js'
+import { backdropURL, isModalPath, moveBackdrop, valueAt } from './backdrop.js'
+import { isDirect } from './directOpen.js'
 import { BACKDROP_HEADER, CLOSE_HEADER, MERGE_INTENT_HEADER } from './modalHeaders.js'
 import { hasErrors } from './preserveOptions.js'
 import { copyValues, hasSameValues, isSameURL } from './url.js'
@@ -116,6 +117,9 @@ const isReload = (visit, page, currentURL) => {
 // The part of a visit that is for the page behind the modal, next to a part for the modal.
 const PAGE_PART = Symbol('page part')
 
+// Where a visit has the page behind the modal load from, while that is still on its way.
+const PAGE_URL = Symbol('page url')
+
 /**
  * Loads props of the page behind a modal from the URL of that page, since the response of a
  * modal only has the modal. Inertia requests them from the URL in the address bar, which is
@@ -145,9 +149,20 @@ export const createPageProps = ({ router, page: currentPage }) => {
   })
 
   const loadMissing = () => {
-    for (const options of missing.splice(0)) {
+    // The page may have been requested before the visit changed something, so load these after it.
+    if (isDirect(currentPage())) {
+      return
+    }
+
+    const { props } = currentPage()
+    const isMissing = (name) => valueAt(props, name) === undefined
+
+    for (const { loadsPage, ...asked } of missing.splice(0)) {
+      // The page that loaded with the data of the visit only leaves out some, such as optional props.
+      const options = loadsPage ? { ...asked, only: asked.only.filter(isMissing), reset: asked.reset.filter(isMissing) } : asked
+
       // Without a modal, the page was loaded from its own URL.
-      if (currentPage().props.modal) {
+      if (props.modal && (!loadsPage || namesProps(options))) {
         load(window.location.href, {
           ...options,
           // Another modal opened over the page in the meantime. Its visit is about to succeed.
@@ -198,6 +213,10 @@ export const createPageProps = ({ router, page: currentPage }) => {
     if (visit[PAGE_PART]) {
       loadPart(visit[PAGE_PART])
     }
+
+    if (visit[PAGE_URL]) {
+      router.replaceProp('modal', (modal) => moveBackdrop({ props: { modal } }, visit[PAGE_URL]))
+    }
   })
 
   router.on('finish', ({ detail: { visit } }) => {
@@ -225,13 +244,28 @@ export const createPageProps = ({ router, page: currentPage }) => {
 
       visit.headers = headers
       delete visit[PAGE_PART]
+      delete visit[PAGE_URL]
 
       if (!ofPage || isRedirected) {
         return
       }
 
-      // This visit is only sent once, such as a form, so load what its response leaves out.
-      if (!reloads) {
+      if (reloads && isDirect(page)) {
+        const url = urlOfBackdrop(visit, page, currentURL)
+
+        // The page loads again with the data of the visit, such as a filter. That stays out of
+        // the URL of the modal, unless the visit is for the modal as well.
+        if (!isSameURL(url, backdropURL(page))) {
+          visit[PAGE_URL] = url
+          visit.url = ofModal ? visit.url : new URL(followBackdrop(currentURL, backdropURL(page), url), currentURL)
+
+          return (nextPage) => askedOfPage.set(nextPage, { ...ofPage, loadsPage: true })
+        }
+      }
+
+      // Load what the response leaves out after it, for a visit that is only sent once, such as
+      // a form. Also while the page is still on its way, which may have older data.
+      if (!reloads || isDirect(page)) {
         return (nextPage) => askedOfPage.set(nextPage, ofPage)
       }
 
@@ -285,10 +319,12 @@ export const createPageProps = ({ router, page: currentPage }) => {
       }
 
       const isMissing = (name) => valueAt(loaded, name) === undefined
-      const { except } = asked
-      const leftOut = { only: asked.only.filter(isMissing), reset: asked.reset.filter(isMissing), except }
+      const leftOut = { ...asked, only: asked.only.filter(isMissing), reset: asked.reset.filter(isMissing) }
 
-      if (namesProps(asked) ? namesProps(leftOut) : except.includes('modal')) {
+      // A poll may ask for the same props again, before the page is there.
+      const isKnown = missing.some((options) => JSON.stringify(options) === JSON.stringify(leftOut))
+
+      if (!isKnown && (namesProps(asked) ? namesProps(leftOut) : asked.except.includes('modal'))) {
         missing.push(leftOut)
       }
     },

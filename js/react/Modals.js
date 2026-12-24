@@ -6,10 +6,11 @@ import { controller, useModalState } from './useModal.js'
 
 /**
  * Renders a modal once its component is there. With `lazy()`, React would wait 300 ms before
- * it shows a component that it had to load.
+ * it shows a component that it had to load. Inertia already `loaded` the one of a modal that
+ * was opened directly.
  */
-const LoadedModal = ({ modal, props }) => {
-  const [loading] = useState(() => loadModal(modal))
+const LoadedModal = ({ modal, props, loaded }) => {
+  const [loading] = useState(() => loaded?.key === modal.key ? loaded : loadModal(modal))
   const [error, setError] = useState()
   const [, setLoaded] = useState(Boolean(loading.component))
 
@@ -62,7 +63,7 @@ const Contained = ({ modal, renders, children }) => createElement(
 /**
  * Renders the modal of the page, inside the `wrapper` of the app if it has one.
  */
-export const Modals = ({ wrapper }) => {
+export const Modals = ({ wrapper, loaded }) => {
   const page = usePage()
   const { modal, renders } = useModalState()
   const onPage = page.props.modal
@@ -77,7 +78,8 @@ export const Modals = ({ wrapper }) => {
     controller.update()
   }, [onPage])
 
-  if (!modal) {
+  // A server only has the component of a modal that Inertia loaded.
+  if (!modal || (typeof window === 'undefined' && !loaded)) {
     return null
   }
 
@@ -92,7 +94,7 @@ export const Modals = ({ wrapper }) => {
   const content = key === modal.key && createElement(
     Contained,
     { key, modal, renders },
-    createElement(LoadedModal, { key: modal.component, modal, props }),
+    createElement(LoadedModal, { key: modal.component, modal, props, loaded }),
   )
 
   return wrapper ? createElement(Contained, { modal, renders }, createElement(wrapper, null, content)) : content

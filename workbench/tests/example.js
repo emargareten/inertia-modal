@@ -18,7 +18,12 @@ export const test = base.extend({
     const errors = []
 
     page.on('pageerror', (error) => errors.push(error.message))
-    page.on('console', (message) => ['error', 'warning'].includes(message.type()) && errors.push(message.text()))
+    page.on('console', (message) => {
+      // Chrome reports the answer of a server that has new assets as an error.
+      if (['error', 'warning'].includes(message.type()) && !message.text().includes('409 (Conflict)')) {
+        errors.push(message.text())
+      }
+    })
 
     copyFileSync(sampleData, servers[parallelIndex].database)
     // Sets the cookie that chooses the framework.

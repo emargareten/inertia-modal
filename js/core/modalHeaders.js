@@ -3,12 +3,17 @@ export const CLOSE_HEADER = 'X-Inertia-Modal-Close'
 // Tells where to load props of the page behind the modal from. It does not leave the browser.
 export const BACKDROP_HEADER = 'X-Inertia-Modal-Backdrop'
 
+// Has a modal answer as if its URL was opened directly, with its own base URL.
+export const DIRECT_HEADER = 'X-Inertia-Modal-Direct'
+
 // What `<InfiniteScroll>` sends when it loads another page of a list.
 export const MERGE_INTENT_HEADER = 'X-Inertia-Infinite-Scroll-Merge-Intent'
 
 const RETURN_HEADER = 'x-inertia-modal-return'
-const REDIRECT_HEADER = 'X-Inertia-Modal-Redirect'
-const STACK_HEADER = 'X-Inertia-Modal-Redirect-Stack'
+
+// Where the modal goes when it closes, and the close URLs of the modals beneath it.
+export const REDIRECT_HEADER = 'X-Inertia-Modal-Redirect'
+export const STACK_HEADER = 'X-Inertia-Modal-Redirect-Stack'
 
 // Servers limit the size of a header, commonly to 8 KB.
 const MAX_REDIRECTS = 20

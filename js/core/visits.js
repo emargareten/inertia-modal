@@ -1,4 +1,5 @@
 import { applyBackdrop, backdropURL, forgetNewModals, leaveOutModal, leftOutBy, moveBackdrop, takeNewModal } from './backdrop.js'
+import { createDirectOpen } from './directOpen.js'
 import { createInfiniteScroll } from './infiniteScroll.js'
 import { modalHeaders } from './modalHeaders.js'
 import { trackEntry } from './modalHistory.js'
@@ -6,22 +7,17 @@ import { createPageProps, followBackdrop, rememberLoaded } from './pageProps.js'
 import { sendToPages, takePartOfPage } from './pageRequests.js'
 import { flushModals, rememberPrefetched } from './prefetchedModals.js'
 import { preserveByDefault, whenAnswered } from './preserveOptions.js'
+import { rememberModal } from './rememberedModal.js'
 import { loadModal } from './resolver.js'
-import { isSameURL } from './url.js'
-
-const parse = (data) => typeof data === 'string' ? JSON.parse(data) : data
+import { parse, readLazily } from './response.js'
+import { isSamePath, isSameURL } from './url.js'
 
 /**
- * Give an object a property that gets its value when it is first read.
+ * Whether the user still sees the page that a response was for. The page behind a modal that
+ * was opened directly may have arrived since, while the modal stays open.
  */
-const defineLazily = (object, name, getValue) => {
-  const define = (descriptor) => Object.defineProperty(object, name, {
-    ...descriptor, configurable: true, enumerable: true,
-  })
-  const set = (value) => define({ value, writable: true })
-
-  define({ get: () => set(getValue())[name], set })
-}
+const isStillShown = (page, latest) => page.component === latest.component
+  || (page.props.modal?.key !== undefined && page.props.modal.key === latest.props.modal?.key)
 
 /**
  * Hook into Inertia's visits, so that a modal opens over the page on the screen and
@@ -36,9 +32,20 @@ const defineLazily = (object, name, getValue) => {
 export const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
   const infiniteScroll = createInfiniteScroll({ router, page: currentPage })
   const pageProps = createPageProps({ router, page: currentPage })
-  const track = () => trackEntry(Boolean(currentPage()?.props.modal?.component))
+  const directOpen = createDirectOpen({ router, page: currentPage, onModalChange })
+  const track = () => {
+    trackEntry(Boolean(currentPage()?.props.modal?.component))
+
+    if (!directOpen.isLeaving()) {
+      rememberModal(currentPage())
+    }
+  }
 
   router.on('before', ({ detail: { visit } }) => {
+    if (directOpen.isLoading(visit)) {
+      return
+    }
+
     const onAnswer = pageProps.request(visit)
 
     visit.headers = modalHeaders(visit, currentPage(), window.location.href)
@@ -60,11 +67,17 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
       // Inertia shows one response after the other, and reads this one when it is its turn.
       // The page behind the modal may have changed by then, such as a list that got longer.
       // When it is another page by then, Inertia drops a late response by its old component.
-      defineLazily(response, 'data', () => {
+      readLazily(response, () => {
         const latest = currentPage()
-        const backdrop = page && page.component !== latest.component ? page : latest
+        const backdrop = page && !isStillShown(page, latest) ? page : latest
         const answer = parse(data)
         const { props } = answer
+
+        // The modal asked for this before the page behind it arrived. The page had the component
+        // of the modal until then, and Inertia ignores a late response for another component.
+        if (backdrop === latest && answer.component === latest.props.modal?.openedAs && isSamePath(answer.url, latest.url)) {
+          answer.component = latest.component
+        }
 
         return rememberLoaded(applyBackdrop(backdrop, answer), props)
       })
@@ -114,9 +127,11 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
     }
   })
 
-  // Inertia fires no event when a visit replaces a history entry, while the modal
-  // does not change when a reload of its backdrop adds one.
+  // No event tells about every change: Inertia only reports a visit that adds a history entry
+  // with `navigate`, and the modal stays the same when only its URL changes, or its backdrop.
   router.on('navigate', track)
+  router.on('success', track)
+  router.on('clientVisit', track)
   onModalChange(track)
 
   router.on('navigate', forgetNewModals)

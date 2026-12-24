@@ -1,9 +1,12 @@
 import { App, http, router } from '@inertiajs/react'
 import { cloneElement, createElement, Fragment, StrictMode } from 'react'
+import { isDirect } from '../core/directOpen.js'
+import { restoreModal } from '../core/rememberedModal.js'
 import { setResolver } from '../core/resolver.js'
 import { followVisits } from '../core/visits.js'
 import { Modals } from './Modals.js'
 import { currentPage, followPages, onModalChange, showsPage } from './page.js'
+import { startWith } from './useModal.js'
 
 /**
  * Set up modals. Takes the element of Inertia's `App` and returns one that renders the modals
@@ -20,12 +23,24 @@ export const setupModal = (app, { wrapper, resolve } = {}) => {
     throw new Error('setupModal() requires the element of Inertia\'s App itself, such as setupModal(<App {...props} />).')
   }
 
-  const { initialPage, children: render = ({ renderPage }) => renderPage() } = app.props
+  const { initialPage, initialComponent, children: render = ({ renderPage }) => renderPage() } = app.props
 
   setResolver(resolve, (name, page = currentPage()) => router.resolveComponent(name, page))
 
+  // The page of a modal that was opened directly has the component of the modal. The app may
+  // load modals in another way than pages though.
+  const loaded = isDirect(initialPage) && initialComponent && !resolve
+    ? { key: initialPage.props.modal.key, component: initialComponent, promise: Promise.resolve(initialComponent) }
+    : undefined
+
   // A server sets up the app for every page it renders, but never visits one.
   if (typeof window !== 'undefined') {
+    restoreModal(initialPage)
+
+    if (loaded) {
+      startWith(initialPage.props.modal)
+    }
+
     // Inertia loads the deferred props of the first page before it reports the page, and
     // the modals may render later, such as when a lazy component makes React wait.
     showsPage(initialPage)
@@ -35,5 +50,11 @@ export const setupModal = (app, { wrapper, resolve } = {}) => {
 
   // Modals use the page through React context, like `usePage()` and `<Deferred>` do, which
   // only works inside Inertia's app.
-  return cloneElement(app, null, (page) => createElement(Fragment, null, render(page), createElement(Modals, { wrapper })))
+  return cloneElement(app, null, (page) => createElement(
+    Fragment,
+    null,
+    // The page behind a modal that was opened directly is not there at first.
+    isDirect(page) ? null : render(page),
+    createElement(Modals, { wrapper, loaded }),
+  ))
 }
