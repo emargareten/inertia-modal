@@ -689,6 +689,39 @@ test('a modal that is the page behind another one is there when that closes', as
   assert.equal(tab.url, list)
 })
 
+test('a modal that is the page behind another one gets its own page when that closes before it is there', async () => {
+  const task = `${origin}/tasks/5`
+  const answer = (request) => request.headers['x-inertia-modal-direct'] ? directPage(item) : modalResponse(request)
+  const leaves = [
+    () => current.leave(),
+    // A link in the modal, and a form that redirects.
+    () => router.visit(item),
+    () => router.put(task),
+  ]
+
+  responses[task] = (request) => modalResponse({ ...request, url: item })
+
+  for (const leave of leaves) {
+    responses[item] = answer
+    const release = holdBack(item)
+
+    await open(task, { baseUrl: item })
+    responses[item] = answer
+    leave()
+    await settle()
+    await release()
+
+    assert.equal(shows(), '<main><p>items A B</p></main><dialog>/items/1</dialog>')
+    assert.equal(tab.url, item)
+
+    current.leave()
+    await settle()
+
+    assert.equal(shows(), '<main><p>items A B</p></main>')
+    assert.equal(tab.url, list)
+  }
+})
+
 test('modals that have each other as the page behind them stop loading', async () => {
   const errors = []
   const report = console.error

@@ -163,13 +163,18 @@ export const applyBackdrop = (currentPage, response, headers = {}) => {
 
   if (modal || currentModal) {
     const { refreshPage, ...shown } = modal ?? currentModal
+    const urls = nextCloseURLs(currentPage, response.url, headers)
+
+    // The page that is still on its way turned out to be this modal, which has its own page.
+    const isAwaited = urls.length === 0
+    const ownPage = isAwaited && currentModal?.direct ? shown.baseUrl : undefined
 
     response.props._modal = {
       ...shown,
-      closeURLs: shown.forceBase ? [shown.baseUrl] : nextCloseURLs(currentPage, response.url, headers),
-      ...(refresh && { refresh }),
-      backdropURL: backdropURL(currentPage),
-      openedOver: currentModal?.openedOver ?? backdropURL(currentPage),
+      closeURLs: shown.forceBase ? [shown.baseUrl] : urls,
+      ...(refresh && { refresh: isAwaited && refresh.url ? { ...refresh, url: shown.baseUrl } : refresh }),
+      backdropURL: ownPage ?? backdropURL(currentPage),
+      openedOver: ownPage ?? currentModal?.openedOver ?? backdropURL(currentPage),
     }
   }
 
