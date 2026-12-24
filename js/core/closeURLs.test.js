@@ -15,7 +15,7 @@ const closing = { [CLOSE_HEADER]: 'true' }
 const page = (url) => ({ url: url.replace('https://app.test', ''), props: {} })
 
 /** The page with the modal at the URL over it. */
-const modalAt = (url, urls) => ({ ...page(url), props: { _modal: { baseURL: '/base', closeURLs: urls } } })
+const modalAt = (url, urls) => ({ ...page(url), props: { _modal: { baseUrl: '/base', closeURLs: urls } } })
 
 /** Open modals after each other, and give the last one. */
 const open = (urls, headers, from = page(list)) => urls
@@ -29,7 +29,7 @@ test('a modal closes to the page it was opened from, without its fragment', () =
 })
 
 test('a modal that was opened directly closes to its base URL', () => {
-  assert.deepEqual(closeURLs({ baseURL: '/items' }), ['/items'])
+  assert.deepEqual(closeURLs({ baseUrl: '/items' }), ['/items'])
 })
 
 test('a modal opened from another modal closes to the page beneath both', () => {
@@ -87,7 +87,7 @@ test('a modal reached without closing the ones above does not close to itself', 
 test('a modal that is the page beneath every modal only has its base URL to close to', () => {
   assert.deepEqual(nextCloseURLs(modalAt(task, [item]), item, closing), [])
   assert.deepEqual(nextCloseURLs(modalAt(comment, [task, item]), item, {}), [])
-  assert.deepEqual(closeURLs({ baseURL: '/items', closeURLs: [] }), ['/items'])
+  assert.deepEqual(closeURLs({ baseUrl: '/items', closeURLs: [] }), ['/items'])
 
   // The URL of that page can redirect to a modal.
   assert.deepEqual(nextCloseURLs(modalAt(task, [list]), item, closing), [])
@@ -149,9 +149,9 @@ test('modals that share a path are told apart by their parameters', () => {
 })
 
 test('a modal closes to the page it opened over as that page is now', () => {
-  const modal = { baseURL: '/base', closeURLs: [list], openedOver: '/items?status=open', backdropURL: '/items?status=done' }
+  const modal = { baseUrl: '/base', closeURLs: [list], openedOver: '/items?status=open', backdropURL: '/items?status=done' }
 
   assert.equal(closeURL(modal), 'https://app.test/items?status=done')
   assert.equal(closeURL({ ...modal, closeURLs: [item, list] }), item)
-  assert.equal(closeURL({ ...modal, baseURL: list, closeURLs: undefined, forceBase: true }), list)
+  assert.equal(closeURL({ ...modal, baseUrl: list, closeURLs: undefined, forceBase: true }), list)
 })

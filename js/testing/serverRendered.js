@@ -4,7 +4,7 @@ const directPage = {
   component: 'Items/Show',
   props: {
     errors: {},
-    _modal: { component: 'Items/Show', baseURL: '/items', props: { title: 'Item 1' }, direct: true },
+    _modal: { component: 'Items/Show', baseUrl: '/items', props: { title: 'Item 1' }, direct: true },
   },
   url: '/items/1',
   version: null,

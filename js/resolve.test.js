@@ -44,7 +44,7 @@ const pageAt = (path, theme) => {
     props: {
       errors: {},
       theme,
-      ...(title && { _modal: { component: 'Items/Show', baseURL: '/items', props: { title } } }),
+      ...(title && { _modal: { component: 'Items/Show', baseUrl: '/items', props: { title } } }),
     },
     url: path,
     version: null,

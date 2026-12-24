@@ -6,7 +6,7 @@ import { isSamePath, isSameURL, onThisOrigin } from './url.js'
  * beneath every modal. A modal that was opened directly, or always closes to its base URL, only
  * has that one.
  */
-export const closeURLs = ({ baseURL, closeURLs: urls }) => urls?.length > 0 ? urls : [baseURL]
+export const closeURLs = ({ baseUrl, closeURLs: urls }) => urls?.length > 0 ? urls : [baseUrl]
 
 /**
  * The URL that the modal closes to. A modal that closes to the page it opened over closes

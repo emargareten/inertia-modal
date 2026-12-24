@@ -40,7 +40,7 @@ class ModalTest extends TestCase
             ->assertHeader('X-Inertia-Modal')
             ->assertJsonPath('component', 'Posts/Show')
             ->assertJsonPath('props._modal.component', 'Posts/Show')
-            ->assertJsonPath('props._modal.baseURL', route('posts.index'))
+            ->assertJsonPath('props._modal.baseUrl', route('posts.index'))
             ->assertJsonPath('props._modal.props.post.content', $this->post->content)
             ->assertJsonMissingPath('props._modal.direct');
     }
@@ -52,7 +52,7 @@ class ModalTest extends TestCase
             ->assertInertia(function (AssertableInertia $page) {
                 $page->component('Posts/Show')
                     ->where('_modal.component', 'Posts/Show')
-                    ->where('_modal.baseURL', route('posts.index'))
+                    ->where('_modal.baseUrl', route('posts.index'))
                     ->where('_modal.props.post.content', $this->post->content)
                     ->where('_modal.direct', true);
             });
@@ -98,7 +98,7 @@ class ModalTest extends TestCase
         ])
             ->assertJsonPath('component', 'Posts/Show')
             ->assertJsonPath('props._modal.direct', true)
-            ->assertJsonPath('props._modal.baseURL', route('posts.index'))
+            ->assertJsonPath('props._modal.baseUrl', route('posts.index'))
             ->assertHeaderMissing('X-Inertia-Modal');
     }
 
@@ -142,7 +142,7 @@ class ModalTest extends TestCase
             ->assertSuccessful()
             ->assertInertia(function (AssertableInertia $page) {
                 $page->component('Posts/Show')
-                    ->where('_modal.baseURL', action([PostController::class, 'index']))
+                    ->where('_modal.baseUrl', action([PostController::class, 'index']))
                     ->where('_modal.component', 'Posts/Show')
                     ->where('_modal.props.post.content', $this->post->content);
             });
@@ -172,7 +172,7 @@ class ModalTest extends TestCase
             'X-Inertia-Partial-Data' => '_modal.props.stats',
         ])
             ->assertJsonPath('component', 'Posts/Index')
-            ->assertJsonPath('props._modal.baseURL', route('posts.index'))
+            ->assertJsonPath('props._modal.baseUrl', route('posts.index'))
             ->assertJsonPath('props._modal.props.stats.views', 10)
             ->assertJsonMissingPath('props._modal.props.post')
             ->assertJsonMissingPath('props._modal.props.comments');
@@ -181,7 +181,7 @@ class ModalTest extends TestCase
     public function test_modal_requires_a_base_url()
     {
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('baseURL(), baseRoute(), or baseAction()');
+        $this->expectExceptionMessage('baseUrl(), baseRoute(), or baseAction()');
 
         Inertia::modal('Posts/Show')->toResponse(request());
     }
@@ -208,7 +208,7 @@ class ModalTest extends TestCase
 
         foreach ([[], $partial] as $headers) {
             $this->visitModal('posts.force-base', $headers)
-                ->assertJsonPath('props._modal.baseURL', route('posts.index'))
+                ->assertJsonPath('props._modal.baseUrl', route('posts.index'))
                 ->assertJsonPath('props._modal.forceBase', true);
         }
 

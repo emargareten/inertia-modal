@@ -45,8 +45,8 @@ class InertiaModalServiceProvider extends ServiceProvider
         });
 
         if (class_exists(TestResponse::class)) {
-            TestResponse::macro('assertModal', function (?string $component = null, ?string $baseURL = null) {
-                ModalAssertions::assertShowsModal($this, $component, $baseURL);
+            TestResponse::macro('assertModal', function (?string $component = null, ?string $baseUrl = null) {
+                ModalAssertions::assertShowsModal($this, $component, $baseUrl);
 
                 return $this;
             });

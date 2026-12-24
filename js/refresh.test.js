@@ -39,7 +39,7 @@ const directPage = {
   component: 'Task',
   props: {
     errors: {},
-    _modal: { component: 'Task', baseURL: `${origin}/projects/1`, props: { title: 'Task 5' }, direct: true },
+    _modal: { component: 'Task', baseUrl: `${origin}/projects/1`, props: { title: 'Task 5' }, direct: true },
   },
   deferredProps: { default: ['_modal.props.comments'] },
   url: '/tasks/5?tab=files',
@@ -52,7 +52,7 @@ server.respond = ({ url, headers }) => headers['x-inertia-partial-data']
       ...directPage,
       deferredProps: undefined,
       component: headers['x-inertia-partial-component'],
-      props: { _modal: { component: 'Task', baseURL: `${origin}/projects/1`, props: { comments: 'comments' } } },
+      props: { _modal: { component: 'Task', baseUrl: `${origin}/projects/1`, props: { comments: 'comments' } } },
     }
   : { component: 'Items', props: { errors: {}, items: path(url) }, url: path(url), version: null }
 

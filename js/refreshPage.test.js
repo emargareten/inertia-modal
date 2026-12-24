@@ -62,7 +62,7 @@ const modalResponse = ({ url, headers }, { base, refreshes = true, shared = {}, 
       ...shared,
       _modal: {
         component: 'Items/Show',
-        baseURL: base ?? list,
+        baseUrl: base ?? list,
         props: { title: path(url) },
         ...(base && { forceBase: true }),
         ...(refreshes && { refreshPage: true }),

@@ -23,7 +23,7 @@ class Modal implements Responsable
 {
     protected array $props;
 
-    protected string $baseURL;
+    protected string $baseUrl;
 
     protected bool $refreshPage = false;
 
@@ -39,9 +39,9 @@ class Modal implements Responsable
     /**
      * Set the URL for the backdrop page.
      */
-    public function baseURL(string $url): static
+    public function baseUrl(string $url): static
     {
-        $this->baseURL = $url;
+        $this->baseUrl = $url;
 
         return $this;
     }
@@ -51,7 +51,7 @@ class Modal implements Responsable
      */
     public function baseRoute(string $name, mixed $parameters = [], bool $absolute = true): static
     {
-        return $this->baseURL(route($name, $parameters, $absolute));
+        return $this->baseUrl(route($name, $parameters, $absolute));
     }
 
     /**
@@ -59,7 +59,7 @@ class Modal implements Responsable
      */
     public function baseAction(array|string $action, mixed $parameters = [], bool $absolute = true): static
     {
-        return $this->baseURL(action($action, $parameters, $absolute));
+        return $this->baseUrl(action($action, $parameters, $absolute));
     }
 
     /**
@@ -183,7 +183,7 @@ class Modal implements Responsable
             'component' => Inertia::always($this->componentName()),
             // The client knows where the modal opened from, and closes it to there. This is for
             // when it opened from nowhere, such as from a shared link.
-            'baseURL' => Inertia::always($this->resolveBaseURL()),
+            'baseUrl' => Inertia::always($this->resolveBaseUrl()),
             'props' => array_diff_key($this->props, $dotted),
         ];
 
@@ -223,12 +223,12 @@ class Modal implements Responsable
         return $component;
     }
 
-    protected function resolveBaseURL(): string
+    protected function resolveBaseUrl(): string
     {
-        if (! isset($this->baseURL)) {
-            throw new LogicException('Inertia modal responses must define a base URL with baseURL(), baseRoute(), or baseAction().');
+        if (! isset($this->baseUrl)) {
+            throw new LogicException('Inertia modal responses must define a base URL with baseUrl(), baseRoute(), or baseAction().');
         }
 
-        return $this->baseURL;
+        return $this->baseUrl;
     }
 }

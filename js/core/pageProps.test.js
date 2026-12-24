@@ -8,7 +8,7 @@ const item = 'https://app.test/items/1'
 /** Where a visit to the URL loads the props of the page behind the modal from. */
 const loadedFrom = (backdropURL, currentURL) => (url, { headers = {}, ...page } = {}) => urlOfBackdrop(
   { url: new URL(url), only: ['items'], headers },
-  { ...page, url: '/items/1', props: { _modal: { baseURL: '/other', backdropURL } } },
+  { ...page, url: '/items/1', props: { _modal: { baseUrl: '/other', backdropURL } } },
   currentURL,
 )
 

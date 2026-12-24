@@ -63,7 +63,7 @@ const modalPage = ({ url, headers }) => ({
     errors: {},
     _modal: {
       component: 'Items/Show',
-      baseURL: `${origin}/base`,
+      baseUrl: `${origin}/base`,
       props: {},
     },
   },

@@ -33,7 +33,7 @@ const loginPage = () => ({
 })
 
 // Modals only close to this one with `forceBase()`, since they open from a page.
-const baseURL = `${origin}/base`
+const baseUrl = `${origin}/base`
 
 /** Answers like `Emargareten\InertiaModal\Modal`. */
 const modalPage = ({ url }) => {
@@ -47,7 +47,7 @@ const modalPage = ({ url }) => {
       errors: {},
       _modal: {
         component,
-        baseURL,
+        baseUrl,
         props: type === 'notes' ? { body: `Note ${id}` } : { title: `Item ${id}` },
       },
     },
@@ -66,7 +66,7 @@ const settingsPage = ({ url, headers }) => ({
     errors: {},
     _modal: {
       component: 'Settings',
-      baseURL,
+      baseUrl,
       props: { key: headers['x-inertia-partial-data'] ? 'second' : 'first' },
     },
   },
@@ -87,7 +87,7 @@ const statsPage = ({ url, headers }) => {
       errors: {},
       _modal: {
         component: 'Stats',
-        baseURL,
+        baseUrl,
         props: loadsStats ? { stats: { open: 3 } } : {},
       },
     },

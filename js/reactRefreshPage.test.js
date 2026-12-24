@@ -52,7 +52,7 @@ server.respond = ({ url, headers }) => ({
       component: 'Show',
       refreshPage: true,
       props: { title: url.replace(origin, '') },
-      baseURL: list,
+      baseUrl: list,
       ...(url.endsWith('/forced') && { forceBase: true }),
     },
   }),

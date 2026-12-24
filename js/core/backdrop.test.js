@@ -11,7 +11,7 @@ const pageWithModal = (overrides = {}) => ({
     _modal: {
       key: 'modal-1',
       component: 'Posts/Show',
-      baseURL: '/posts',
+      baseUrl: '/posts',
       props: { comments: [{ id: 1 }] },
     },
   },
@@ -25,7 +25,7 @@ const modalResponse = (overrides = {}) => ({
     _modal: {
       key: 'modal-2',
       component: 'Posts/Show',
-      baseURL: '/posts',
+      baseUrl: '/posts',
       props: { comments: [{ id: 2 }] },
     },
   },
@@ -159,6 +159,6 @@ test('modals remember the URL of the page beneath them', () => {
 test('the page beneath a modal that opened directly is the last close URL', () => {
   const page = (modal) => ({ url: '/posts/1', props: { _modal: modal } })
 
-  assert.equal(backdropURL(page({ baseURL: '/posts' })), '/posts')
-  assert.equal(backdropURL(page({ baseURL: '/posts/2', closeURLs: ['/posts/2', '/posts'] })), '/posts')
+  assert.equal(backdropURL(page({ baseUrl: '/posts' })), '/posts')
+  assert.equal(backdropURL(page({ baseUrl: '/posts/2', closeURLs: ['/posts/2', '/posts'] })), '/posts')
 })

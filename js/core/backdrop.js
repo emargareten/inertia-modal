@@ -138,7 +138,7 @@ export const moveBackdrop = (page, url) => ({
  */
 const refreshFor = (page, { _modal: modal, ...shared }) => {
   const refresh = modal?.refreshPage
-    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseURL, backdropURL(page)) ? modal.baseURL : undefined }
+    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseUrl, backdropURL(page)) ? modal.baseUrl : undefined }
     : page.props._modal?.refresh
 
   return refresh && { ...refresh, shared: [...new Set([...refresh.shared ?? [], ...Object.keys(shared)])] }
@@ -166,7 +166,7 @@ export const applyBackdrop = (currentPage, response, headers = {}) => {
 
     response.props._modal = {
       ...shown,
-      closeURLs: shown.forceBase ? [shown.baseURL] : nextCloseURLs(currentPage, response.url, headers),
+      closeURLs: shown.forceBase ? [shown.baseUrl] : nextCloseURLs(currentPage, response.url, headers),
       ...(refresh && { refresh }),
       backdropURL: backdropURL(currentPage),
       openedOver: currentModal?.openedOver ?? backdropURL(currentPage),

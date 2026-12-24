@@ -103,7 +103,7 @@ const copyValues = (url, otherURL, name) => {
  * beneath every modal. A modal that was opened directly, or always closes to its base URL, only
  * has that one.
  */
-const closeURLs = ({ baseURL, closeURLs: urls }) => urls?.length > 0 ? urls : [baseURL];
+const closeURLs = ({ baseUrl, closeURLs: urls }) => urls?.length > 0 ? urls : [baseUrl];
 
 /**
  * The URL that the modal closes to. A modal that closes to the page it opened over closes
@@ -415,7 +415,7 @@ const moveBackdrop = (page, url) => ({
  */
 const refreshFor = (page, { _modal: modal, ...shared }) => {
   const refresh = modal?.refreshPage
-    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseURL, backdropURL(page)) ? modal.baseURL : undefined }
+    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseUrl, backdropURL(page)) ? modal.baseUrl : undefined }
     : page.props._modal?.refresh;
 
   return refresh && { ...refresh, shared: [...new Set([...refresh.shared ?? [], ...Object.keys(shared)])] }
@@ -443,7 +443,7 @@ const applyBackdrop = (currentPage, response, headers = {}) => {
 
     response.props._modal = {
       ...shown,
-      closeURLs: shown.forceBase ? [shown.baseURL] : nextCloseURLs(currentPage, response.url, headers),
+      closeURLs: shown.forceBase ? [shown.baseUrl] : nextCloseURLs(currentPage, response.url, headers),
       ...(refresh && { refresh }),
       backdropURL: backdropURL(currentPage),
       openedOver: currentModal?.openedOver ?? backdropURL(currentPage),
@@ -808,7 +808,7 @@ const restoreModal = (page) => {
   const { closeURLs: urls, backdropURL, openedOver, isOther } = remembered;
 
   // This modal always shows its base page, while it did not open yet, or that page failed.
-  if (modal.forceBase && modal.refreshPage && (isOther || !isSamePath(backdropURL, modal.baseURL))) {
+  if (modal.forceBase && modal.refreshPage && (isOther || !isSamePath(backdropURL, modal.baseUrl))) {
     return
   }
 
@@ -1057,7 +1057,7 @@ const needsNewAssets = ({ status, headers }, page) => {
  * Add the modal that turned out to be behind the modal on the screen. Closing leads to it
  * first, and then to the page behind it.
  */
-const addModal = ({ deferredProps, ...page }, { baseURL, flash }) => {
+const addModal = ({ deferredProps, ...page }, { baseUrl, flash }) => {
   const { _modal: modal } = page.props;
   const { refresh } = modal;
 
@@ -1067,19 +1067,19 @@ const addModal = ({ deferredProps, ...page }, { baseURL, flash }) => {
       ...page.props,
       _modal: {
         ...modal,
-        closeURLs: [...closeURLs(modal), baseURL],
+        closeURLs: [...closeURLs(modal), baseUrl],
         flash: { ...modal.flash, ...flash },
         // The page that a refresh replaces is still on the screen.
-        ...(refresh ? { refresh: { ...refresh, url: baseURL } } : { backdropURL: baseURL, openedOver: baseURL }),
+        ...(refresh ? { refresh: { ...refresh, url: baseUrl } } : { backdropURL: baseUrl, openedOver: baseUrl }),
       },
     },
   }
 };
 
-const isLoop = ({ url, props: { _modal: modal } }, { baseURL }) => {
+const isLoop = ({ url, props: { _modal: modal } }, { baseUrl }) => {
   const urls = [url, ...closeURLs(modal)];
 
-  return urls.length > MAX_MODALS || urls.some((other) => isSameURL(other, baseURL))
+  return urls.length > MAX_MODALS || urls.some((other) => isSameURL(other, baseUrl))
 };
 
 /**
