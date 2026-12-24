@@ -21,7 +21,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      // In your app, this is `path.resolve('vendor/emargareten/inertia-modal')`.
+      // In your app, this is `'/vendor/emargareten/inertia-modal'`.
       'inertia-modal': path.resolve('..'),
     },
     // The package has these installed as well for its own tests. An app has them once.

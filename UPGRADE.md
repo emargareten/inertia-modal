@@ -17,7 +17,7 @@ composer require emargareten/inertia-modal:^5.0
 This finds most places to change in the next steps:
 
 ```bash
-grep -rnE "useModal\(|refreshBackdrop|<Modal[ />]|inertia-modal['\"]|['\"]modal['\"]|modal\.(props|component|redirect)|props\.modal([^a-zA-Z]|$)|assertModal\(.*baseURL|Modal-Redirect" app resources tests
+grep -rnE "useModal\(|refreshBackdrop|<Modal[ />]|inertia-modal['\"]|['\"]modal['\"]|modal\??\.(props|component|redirect)|props\.modal([^a-zA-Z]|$)|assertModal\(.*baseURL|Modal-Redirect" app resources tests
 ```
 
 ### 2. Change the setup
@@ -106,7 +106,7 @@ Look out for `->missing('modal')` in tests: it now always passes. Change it to `
 
 The browser now decides where a modal closes to, so `modal.redirectURL` and `modal.redirectStack` are gone. Remove tests that check them, or use `->assertModal(baseUrl: '/users')` if they were about the base URL. To always close a modal to its base URL, use [`forceBase()`](README.md#always-closing-to-the-base-url).
 
-Your controllers can still read that URL from the `X-Inertia-Modal-Redirect` header, such as [after deleting something](README.md#submitting-a-form), but only while a modal is open, and no longer in a `GET` request. Setting the header on a visit no longer changes where the modal closes to.
+Your controllers can still read that URL from the `X-Inertia-Modal-Redirect` header, such as [after deleting something](README.md#deleting-what-a-modal-shows), but only while a modal is open, and no longer in a `GET` request. Setting the header on a visit no longer changes where the modal closes to.
 
 In controllers, `->baseURL()` is now written `->baseUrl()`. The old spelling still works, since PHP ignores the case of method names.
 
@@ -143,7 +143,9 @@ The first response now only has the modal, and not the page behind it:
 
 **When a modal is opened directly**
 
-- After a refresh, the modal keeps the page that was behind it, instead of going back to its base URL.
+- After a refresh, the modal keeps the page that was behind it, instead of going back to its base URL. Check the pages that your modals open over:
+  - A page that visits its own URL when it mounts, such as with `router.get()`, closes the modal. Use `router.reload({ only: ['users'], data: { ... } })` instead, with the names of the page's props.
+  - A page that reads its filters from the address bar when it mounts finds the URL of the modal there. Pass them to the page as props instead.
 - When the base URL redirects, the modal stays open over the page that it leads to.
 - When the modal and the page both set a title with `<Head>`, the browser shows the one of the page.
 
