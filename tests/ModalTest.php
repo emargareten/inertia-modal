@@ -228,6 +228,21 @@ class ModalTest extends TestCase
         $this->visitModal('posts.show')->assertJsonMissingPath('props._modal.refreshPage');
     }
 
+    public function test_a_form_leads_back_to_the_modal_after_the_page_behind_it_loaded()
+    {
+        config(['inertia.store_previous_url' => true]);
+        Route::middleware([StartSession::class, Middleware::class])->post('save', fn () => back());
+
+        $headers = ['X-Inertia' => true, 'X-Requested-With' => 'XMLHttpRequest'];
+
+        $this->get(route('posts.show', [$this->post]));
+        $this->get(route('posts.index'), [...$headers, 'X-Inertia-Modal-Direct' => 'true'])->assertSuccessful();
+
+        // Without a referer, Laravel uses the previous URL.
+        $this->post('save', [], $headers)->assertRedirect(route('posts.show', [$this->post]));
+        $this->assertTrue(config('inertia.store_previous_url'));
+    }
+
     public function test_a_modal_can_have_every_type_of_prop()
     {
         Route::middleware([StartSession::class, Middleware::class])->get('types', fn () => Inertia::modal('Types', [
