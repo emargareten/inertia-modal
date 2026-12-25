@@ -6,7 +6,7 @@ import { origin, server } from './testing/browser.js'
 // Inertia looks for a browser while it loads, so it comes after the fake one.
 const { App, createInertiaApp, router, usePage } = await import('@inertiajs/react')
 const { createContext, createElement: h, StrictMode, useContext, useEffect } = await import('react')
-const { setupModal, useModal, usePageUrl } = await import('./react/index.js')
+const { openModal, setupModal, useModal, usePageUrl } = await import('./react/index.js')
 const { root, shows } = await import('./testing/reactRenderer.js')
 
 const list = `${origin}/items`
@@ -100,6 +100,18 @@ test('the wrapper stays when another modal opens, and goes with the last one', a
 
   assert.equal(wrappersRemoved, removed)
   assert.equal(layoutURL, '/items')
+
+  current.leave()
+  await shows('<div><main><p>Items</p></main></div>', list)
+})
+
+test('a modal opens without a request', async () => {
+  const requested = server.requests.length
+
+  openModal('/items/create', 'Items/Create', { props: { title: 'new' } })
+  await shows('<div><main><p>Items</p></main><section title="/items/create"><dialog>new,nl,dark</dialog></section></div>', `${origin}/items/create`)
+  assert.equal(layoutURL, '/items')
+  assert.equal(server.requests.length, requested)
 
   current.leave()
   await shows('<div><main><p>Items</p></main></div>', list)

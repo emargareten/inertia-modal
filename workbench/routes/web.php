@@ -29,6 +29,7 @@ Route::middleware(HandleInertiaRequests::class)->group(function () {
     Route::get('tasks/create', [TaskController::class, 'create'])->name('tasks.create');
     Route::get('tasks/{task}', [TaskController::class, 'show'])->name('tasks.show');
     Route::get('tasks/{task}/edit', [TaskController::class, 'edit'])->name('tasks.edit');
+    Route::get('people/create', [PersonController::class, 'create'])->name('people.create');
     Route::get('people/{person}', [PersonController::class, 'show'])->name('people.show');
     Route::get('invitations/{person}', [InvitationController::class, 'show'])->name('invitations.show');
 
@@ -36,6 +37,7 @@ Route::middleware(HandleInertiaRequests::class)->group(function () {
     Route::post('tasks', [TaskController::class, 'store'])->name('tasks.store');
     Route::put('tasks/{task}', [TaskController::class, 'update'])->name('tasks.update');
     Route::post('tasks/{task}/comments', [CommentController::class, 'store'])->name('comments.store');
+    Route::post('people', [PersonController::class, 'store'])->name('people.store');
     Route::post('invitations/{person}', [InvitationController::class, 'accept'])->name('invitations.accept');
 
     // Only for the tests, since this app has no login. A modal is the page that the user wanted.

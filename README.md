@@ -443,6 +443,18 @@ Add `refreshPage()` to also show the base page behind the modal while it is open
 
 Both methods accept a boolean, such as `->forceBase($user->isGuest())`.
 
+### Opening a modal without a request
+
+A modal that needs nothing from the server, such as a create form, can open right away:
+
+```js
+import { openModal } from 'inertia-modal/vue' // or 'inertia-modal/react'
+
+openModal('/users/create', 'Users/Create', { props: { role: 'editor' } }) // the props are optional
+```
+
+Keep its normal route, with the same props. The server still needs it for a refresh, a shared link and validation errors.
+
 ### Deleting what a modal shows
 
 When a request deletes what the modal shows, there is no modal to go back to. Redirect to the URL that the modal closes to instead, which the browser sends with every request other than `GET`:

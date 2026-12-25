@@ -30,6 +30,42 @@ test('a new task is in the list once the modal has closed', async ({ page }) => 
   await expect(page.getByText('34 open, 12 done, 15 unread')).toBeVisible()
 })
 
+test('a form that needs nothing from the server opens without a request', async ({ page }) => {
+  const dialog = page.getByRole('dialog', { name: 'Add a person' })
+  const requests = []
+
+  await page.goto('/people')
+  page.on('request', (request) => 'x-inertia' in request.headers() && requests.push(request.url()))
+  await page.getByRole('button', { name: 'Add person' }).click()
+
+  await expect(dialog.getByLabel('Name')).toBeVisible()
+  await expect(page).toHaveURL('/people/create')
+
+  await page.goBack()
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL('/people')
+
+  await page.goForward()
+  await expect(dialog.getByLabel('Name')).toBeVisible()
+  expect(requests).toEqual([])
+
+  await dialog.getByLabel('Name').fill('Noor Haddad')
+  await dialog.getByRole('button', { name: 'Add person' }).click()
+  await expect(dialog).toContainText('The role field is required.')
+  await expect(dialog.getByLabel('Name')).toHaveValue('Noor Haddad')
+
+  await dialog.getByLabel('Role').fill('Baker')
+  await dialog.getByRole('button', { name: 'Add person' }).click()
+
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL('/people')
+  await expect(page.getByRole('link', { name: 'Noor Haddad' })).toBeVisible()
+
+  // The server answers the same URL.
+  await page.goto('/people/create')
+  await expect(dialog.getByLabel('Name')).toBeVisible()
+})
+
 test('editing a task goes back to the task', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Edit task' })
 

@@ -22,6 +22,16 @@ export function setupModal(app: ReactElement, options?: ModalSetupOptions): Reac
 export function modalData(name?: string): string
 export function modalData(names: string[]): string[]
 
+/**
+ * Open a modal without a request, for one that needs nothing from the server. Its route has to
+ * exist as well, with the same props, such as for when the user refreshes the page.
+ */
+export function openModal(url: Parameters<typeof router.visit>[0], component: string, options?: {
+    props?: Record<string, unknown>
+    /** Such as `X-Inertia-Modal-Return`, to return to the modal that it opens from. */
+    headers?: Record<string, string>
+}): void
+
 export function useModal(): {
     show: boolean
     props: Record<string, unknown> | undefined

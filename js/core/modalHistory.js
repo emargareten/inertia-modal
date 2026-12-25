@@ -97,6 +97,14 @@ const carryPageTo = async (entry) => {
   }
 }
 
+let closing
+
+/**
+ * A promise for when the browser is back at the entry that a modal closes to, while the page
+ * already shows.
+ */
+export const whileClosing = () => closing
+
 /**
  * Extend the options of a visit that closes the modal, so that it also drops the
  * modal from the browser history. The visit takes the place of the modal, and then
@@ -113,6 +121,8 @@ export const dropModal = (url, options, openedFrom = url) => {
   const { key: modalKey, url: modalURL } = window.navigation.currentEntry
   const entry = entryBeneath(openedFrom)
   let page
+  let isLeaving = false
+  let returned
 
   const leaveModal = async () => {
     const { currentEntry } = window.navigation
@@ -132,9 +142,15 @@ export const dropModal = (url, options, openedFrom = url) => {
 
   // Inertia waits for these callbacks before it handles another response.
   const afterLeaving = (callback) => async (result) => {
-    await leaveModal()
+    isLeaving = true
 
-    return callback?.(result)
+    try {
+      await leaveModal()
+
+      return callback?.(result)
+    } finally {
+      returned?.()
+    }
   }
 
   return {
@@ -142,10 +158,22 @@ export const dropModal = (url, options, openedFrom = url) => {
     replace: true,
     onBeforeUpdate: (response) => {
       page = response
+      closing = new Promise((resolve) => {
+        returned = () => {
+          closing = undefined
+          resolve()
+        }
+      })
 
       return options.onBeforeUpdate?.(response)
     },
     onSuccess: afterLeaving(options.onSuccess),
     onError: afterLeaving(options.onError),
+    onFinish: (visit) => {
+      // The page did not show, unless another visit interrupted this one: it still leaves then.
+      setTimeout(() => isLeaving || returned?.())
+
+      return options.onFinish?.(visit)
+    },
   }
 }

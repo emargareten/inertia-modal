@@ -5,6 +5,7 @@ import { createInfiniteScroll } from './infiniteScroll.js'
 import { REDIRECT_HEADER, RELOAD_HEADER } from './modalHeaders.js'
 import { trackEntry } from './modalHistory.js'
 import { giveKey, newKey, reloadsModal } from './modalKey.js'
+import { setOpener } from './openModal.js'
 import { createPageProps, followBackdrop, rememberLoaded } from './pageProps.js'
 import { sendToPages, takePartOfPage } from './pageRequests.js'
 import { flushModals, rememberPrefetched } from './prefetchedModals.js'
@@ -101,6 +102,7 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
   }
 
   sendToPages({ http, page: currentPage, onResponse })
+  setOpener({ router, page: currentPage })
 
   router.on('beforeUpdate', ({ detail: { page: nextPage } }) => {
     const page = currentPage()
