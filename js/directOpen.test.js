@@ -6,13 +6,14 @@ import { createAppOnScreen, screen } from './testing/renderer.js'
 
 // Its own app, which starts at the URL of a modal. The browser then only has that modal, and
 // loads the page behind it.
-const { createInertiaApp, router, usePage, useRemember } = await import('@inertiajs/vue3')
+const { createInertiaApp, http, router, usePage, useRemember } = await import('@inertiajs/vue3')
 const { h, nextTick, onMounted, ref } = await import('vue')
 const { modal, useModal } = await import('./vue/index.js')
 
 const list = `${origin}/items`
 const item = `${origin}/items/1`
 const people = `${origin}/people`
+const login = `${origin}/login`
 
 const Layout = { render() { return h('main', [this.$slots.default(), usePage().flash.message]) } }
 
@@ -664,6 +665,58 @@ test('a page behind the modal that fails, or is not an Inertia page, loads in fu
 
   assert.deepEqual(tab.loaded, [])
   assert.equal(shows(), '<p>people</p>')
+})
+
+/** The answer to a form that leads to a modal with `openDirectly()`, which has no key yet. */
+const redirected = () => {
+  const { props, ...answer } = directPage(item)
+
+  return { ...answer, props: { ...props, _modal: { ...props._modal, key: undefined } } }
+}
+
+test('a redirect can open a modal directly', async () => {
+  responses[login] = redirected
+
+  // The first login form is on a page, and the second one in a modal with the same component.
+  for (const start of [people, `${origin}/items/2`]) {
+    responses[list] = listPage
+    await visit(start)
+
+    const release = holdBack(list)
+
+    await visit(login, { method: 'post' })
+    assert.equal(shows(), '<dialog>/items/1</dialog>')
+
+    await release()
+
+    assert.equal(shows(), '<main><p>items A B</p></main><dialog>/items/1</dialog>')
+    assert.equal(tab.url, item)
+
+    // Another modal opens over the page as usual.
+    await visit(`${origin}/items/3`)
+    assert.equal(shows(), '<main><p>items A B</p></main><dialog>/items/3</dialog>')
+
+    await tab.go(-2)
+    assert.equal(tab.url, start)
+  }
+
+  const visits = server.requests.map(({ headers }) => headers['x-inertia-modal-visit'])
+
+  assert.ok(visits.every(Boolean))
+  assert.equal(new Set(visits).size, visits.length)
+})
+
+test('a redirect that opens a modal directly scrolls to the top', async () => {
+  responses[login] = redirected
+  await visit(people)
+
+  assert.deepEqual(await tab.scrolledTo(() => visit(login, { method: 'post' })), [[0, 0]])
+})
+
+test('requests that are not for Inertia stay as they are', async () => {
+  await http.getClient().request({ method: 'get', url: 'https://api.test/items' })
+
+  assert.equal('x-inertia-modal-visit' in server.requests.at(-1).headers, false)
 })
 
 test('a modal that is the page behind another one is there when that closes', async () => {

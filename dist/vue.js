@@ -1,5 +1,5 @@
 import { usePage, router, App, http } from '@inertiajs/vue3';
-import { computed, ref, watch, getCurrentInstance, inject, provide, h, defineAsyncComponent, nextTick, defineComponent, isVNode, cloneVNode, toRaw } from 'vue';
+import { computed, ref, watch, getCurrentInstance, inject, provide, h, defineAsyncComponent, nextTick, defineComponent, onMounted, isVNode, cloneVNode, toRaw } from 'vue';
 
 const path = (name) => name === undefined ? '_modal.props' : `_modal.props.${name}`;
 
@@ -18,7 +18,8 @@ const CLOSE_HEADER = 'X-Inertia-Modal-Close';
 // Tells where to load props of the page behind the modal from. It does not leave the browser.
 const BACKDROP_HEADER = 'X-Inertia-Modal-Backdrop';
 
-// Has a modal answer as if its URL was opened directly, with its own base URL.
+// Has a modal answer as if its URL was opened directly, with its own base URL. The server sends it
+// back when the browser has to load such a modal in full.
 const DIRECT_HEADER = 'X-Inertia-Modal-Direct';
 
 // What `<InfiniteScroll>` sends when it loads another page of a list.
@@ -30,6 +31,9 @@ const RETURN_HEADER = 'x-inertia-modal-return';
 
 // Tells the server where the modal on the screen closes to, for when it has nothing left to show.
 const REDIRECT_HEADER = 'X-Inertia-Modal-Redirect';
+
+// Tells visits apart. The browser sends it again when it follows a redirect.
+const VISIT_HEADER = 'X-Inertia-Modal-Visit';
 
 // Tells that a visit loads the modal on the screen again.
 const RELOAD_HEADER = 'X-Inertia-Modal-Reload';
@@ -389,12 +393,37 @@ const leaveOutModal = (url) => Object.assign([], { [LEFT_OUT]: url });
 const leftOutBy = (modal) => modal?.[LEFT_OUT];
 
 /**
+ * Whether the server just answered with a modal that opens directly, after a redirect that asked for
+ * that, such as from a login page. Nothing of the page on the screen stays.
+ */
+const isRedirectedDirectly = (modal) => Boolean(modal?.direct && !modal.key);
+
+/**
  * The URL of the page on the screen, not counting the modal over it. A modal that was opened
  * directly shows over the last of its close URLs.
  */
 const backdropURL = ({ url, props: { _modal: modal } }) => modal
   ? modal.backdropURL ?? closeURLs(modal).at(-1)
   : url;
+
+/**
+ * The same URL for the app to use, in the form of Inertia's `usePage().url`: without the origin.
+ */
+const pageURL = (page) => {
+  // A server has no location. The base URL of a modal may be relative to its own URL.
+  const { pathname, search, hash } = new URL(backdropURL(page), new URL(page.url, 'http://localhost'));
+
+  return `${pathname}${search}${hash}`
+};
+
+/**
+ * The same as a server knows it, for what takes over the HTML of one. The browser may remember
+ * another URL than the base URL of the modal, from before a refresh.
+ */
+const serverPageURL = ({ url, props: { _modal: modal } }) => pageURL({
+  url,
+  props: { _modal: modal && { baseUrl: modal.baseUrl } },
+});
 
 /**
  * The modal of the page, after the page behind it was loaded from another URL, such as with a
@@ -584,7 +613,7 @@ const keepsCurrentPage = (page, current) => {
   const { _modal: modal } = page.props;
 
   if (modal && leftOutBy(modal) === undefined) {
-    return true
+    return !isRedirectedDirectly(modal)
   }
 
   return Boolean(current?.props._modal)
@@ -954,8 +983,14 @@ const sendToPages = ({ http, page: currentPage, onResponse }) => {
 
   const send = async (config) => {
     const page = currentPage();
+    const headers = { ...config.headers };
 
-    return onResponse(await client.request(config), config.headers ?? {}, page)
+    // Other requests of the app may go to another site, which may refuse a header it doesn't know.
+    if (headers['X-Inertia']) {
+      headers[VISIT_HEADER] = newKey();
+    }
+
+    return onResponse(await client.request({ ...config, headers }), headers, page)
   };
 
   const request = async (config) => {
@@ -964,10 +999,10 @@ const sendToPages = ({ http, page: currentPage, onResponse }) => {
     if (!part) {
       return send(config).catch((error) => {
         const page = currentPage();
-        const location = error.response?.headers[LOCATION_HEADER];
+        const { [LOCATION_HEADER]: location, [DIRECT_HEADER.toLowerCase()]: isDirect } = error.response?.headers ?? {};
 
         // Inertia is about to load this URL in full. It ignores the answer to a prefetch.
-        if (location && headers['X-Inertia'] && headers.Purpose !== 'prefetch' && hasNewAssets(error.response, config, page)) {
+        if (location && !isDirect && headers['X-Inertia'] && headers.Purpose !== 'prefetch' && hasNewAssets(error.response, config, page)) {
           rememberNextModal(page, location, headers);
         }
 
@@ -2450,6 +2485,10 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
       nextPage.props._modal = newModal;
     }
 
+    if (isRedirectedDirectly(nextPage.props._modal)) {
+      nextPage.props._modal = { ...nextPage.props._modal, key: newKey() };
+    }
+
     const leftOutAt = leftOutBy(nextPage.props._modal);
     const part = takePartOfPage(nextPage);
 
@@ -2616,8 +2655,8 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
   return { update, close, leave }
 };
 
-const page = usePage();
-const modal$1 = computed(() => page.props?._modal);
+const page$1 = usePage();
+const modal$1 = computed(() => page$1.props?._modal);
 const props = computed(() => modal$1.value?.props);
 
 const show = ref(false);
@@ -2737,6 +2776,60 @@ const dropTeleportedModal = (start) => {
   return true
 };
 
+const page = usePage();
+const pageUrl = computed(() => pageURL(page));
+
+const SERVER_PAGE_URL = Symbol('inertia-modal page URL on a server');
+
+/**
+ * Give the app the URL that a server has for the page. While the server renders, `usePage()` may
+ * already have the page of another user, like for the modal. The browser needs it for a modal that
+ * it takes over from the HTML of the server.
+ */
+const provideServerPageUrl = () => provide(SERVER_PAGE_URL, ref(serverPageURL(page)));
+
+/**
+ * Whether the component is about to take over HTML of the server. Vue then gives it an element that
+ * is on the screen before it renders.
+ */
+const takesOver = ({ isMounted, vnode }) => !isMounted && Boolean(vnode.el?.isConnected);
+
+/**
+ * Start with the URL that the server had, since what renders first has to match its HTML. An
+ * asynchronous component takes that over later than the rest of the app.
+ */
+const startWithServerUrl = (serverPageUrl, component) => {
+  const isMounted = ref(false);
+  const update = () => {
+    isMounted.value = component.isMounted;
+  };
+
+  // Vue has no `onMounted()` for a call in a template, which renders right away.
+  onMounted(update, component);
+  nextTick(update);
+
+  return computed(() => isMounted.value ? pageUrl.value : serverPageUrl.value)
+};
+
+/**
+ * The URL of the page itself, also while a modal is open over it. `usePage().url` and the address
+ * bar have the one of the modal then.
+ */
+const usePageUrl = () => {
+  const component = getCurrentInstance();
+  const serverPageUrl = component && inject(SERVER_PAGE_URL, null);
+
+  if (!serverPageUrl) {
+    return pageUrl
+  }
+
+  if (typeof window === 'undefined') {
+    return serverPageUrl
+  }
+
+  return takesOver(component) ? startWithServerUrl(serverPageUrl, component) : pageUrl
+};
+
 const MODALS = Symbol('inertia-modal');
 let rendersModals = false;
 
@@ -2771,8 +2864,13 @@ const renderModals = () => {
     // A server does not load components while it renders.
     if (typeof window === 'undefined') {
       provideServerModal(component);
+      provideServerPageUrl();
     } else if (component && !dropTeleportedModal(getCurrentInstance().vnode.el)) {
       startWith(component);
+
+      if (isServerRendered()) {
+        provideServerPageUrl();
+      }
     }
 
     return () => {
@@ -2812,4 +2910,4 @@ const modal = {
   },
 };
 
-export { modal, modalData, useModal };
+export { modal, modalData, useModal, usePageUrl };

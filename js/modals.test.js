@@ -6,7 +6,7 @@ import { createAppOnScreen, screen } from './testing/renderer.js'
 // Its own app, with a wrapper around the modals and pages with different layouts.
 const { App, createInertiaApp, router, usePage } = await import('@inertiajs/vue3')
 const { h, inject, provide } = await import('vue')
-const { modal, useModal } = await import('./vue/index.js')
+const { modal, useModal, usePageUrl } = await import('./vue/index.js')
 
 const list = `${origin}/items`
 const login = `${origin}/login`
@@ -45,7 +45,7 @@ const pages = {
 
 const page = (component, url) => ({ component, props: { errors: {} }, url: url.replace(origin, ''), version: null })
 
-server.respond = ({ url, headers }) => ({ [list]: page('Items/Index', url), [login]: page('Login', url) })[url] ?? {
+server.respond = ({ url, headers }) => ({ [list]: page('Items/Index', url), [login]: page('Login', url) })[url.replace(/\?.*/, '')] ?? {
   header: 'x-inertia-modal',
   component: 'Items/Show',
   props: {
@@ -125,6 +125,25 @@ test('a modal opens over a page with another layout', async () => {
   await close()
 
   assert.equal(shows(), '<div><p>Login</p></div>')
+})
+
+test('the layout keeps the URL of the page while a modal is open', async () => {
+  const pageUrl = usePageUrl()
+
+  await visit(`${list}?filter=done`)
+  assert.equal(pageUrl.value, '/items?filter=done')
+
+  await visit(`${origin}/items/1`)
+  await visit(`${origin}/items/2`)
+  assert.equal(usePage().url, '/items/2')
+  assert.equal(pageUrl.value, '/items?filter=done')
+
+  await close()
+  assert.equal(usePage().url, '/items?filter=done')
+  assert.equal(pageUrl.value, '/items?filter=done')
+
+  await visit(login)
+  assert.equal(pageUrl.value, '/login')
 })
 
 test('an app without the plugin renders no modals', async () => {

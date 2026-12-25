@@ -14,7 +14,7 @@ window.history.replaceState(null, '', '/tasks/5?tab=files')
 
 const { createInertiaApp, usePage } = await import('@inertiajs/vue3')
 const { h, onMounted } = await import('vue')
-const { modal, useModal } = await import('./vue/index.js')
+const { modal, useModal, usePageUrl } = await import('./vue/index.js')
 
 let closesTo
 
@@ -30,7 +30,17 @@ const Task = {
   },
 }
 
-const Items = { props: ['items'], render() { return h('p', this.items) } }
+// What the page sees as its URL when it mounts, next to what Inertia gives it.
+let urls
+
+const Items = {
+  props: ['items'],
+  setup(props) {
+    urls = [usePageUrl().value, usePage().url]
+
+    return () => h('p', props.items)
+  },
+}
 
 const path = (url) => url.replace(origin, '')
 
@@ -72,6 +82,7 @@ test('a modal has the same page and modal behind it after a refresh', async () =
 
   assert.equal(screen.innerHTML, '<p>/items?filter=done</p><dialog>Task 5 comments</dialog>')
   assert.equal(tab.url, `${origin}/tasks/5?tab=files`)
+  assert.deepEqual(urls, ['/items?filter=done#archive', '/tasks/5?tab=files'])
 
   // Neither the base URL nor the modal beneath, and the deferred props of the modal once.
   assert.deepEqual(server.requests.map(({ url }) => path(url)).sort(), ['/items?filter=done', '/tasks/5?tab=files'])

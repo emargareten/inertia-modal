@@ -127,7 +127,7 @@ test('the switch opens the same modal in the other framework', async ({ page, fr
   await page.goto('/tasks/45')
   await page.getByRole('link', { name: other, exact: true }).click()
 
-  await expect(page.locator('[aria-current]')).toHaveText(other)
+  await expect(page.locator('[aria-current=true]')).toHaveText(other)
   await expect(taskPanel(page).getByRole('heading', { name: 'Open the doors' })).toBeVisible()
   await expect(page).toHaveURL('/tasks/45')
 })

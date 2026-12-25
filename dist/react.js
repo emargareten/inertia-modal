@@ -18,7 +18,8 @@ const CLOSE_HEADER = 'X-Inertia-Modal-Close';
 // Tells where to load props of the page behind the modal from. It does not leave the browser.
 const BACKDROP_HEADER = 'X-Inertia-Modal-Backdrop';
 
-// Has a modal answer as if its URL was opened directly, with its own base URL.
+// Has a modal answer as if its URL was opened directly, with its own base URL. The server sends it
+// back when the browser has to load such a modal in full.
 const DIRECT_HEADER = 'X-Inertia-Modal-Direct';
 
 // What `<InfiniteScroll>` sends when it loads another page of a list.
@@ -30,6 +31,9 @@ const RETURN_HEADER = 'x-inertia-modal-return';
 
 // Tells the server where the modal on the screen closes to, for when it has nothing left to show.
 const REDIRECT_HEADER = 'X-Inertia-Modal-Redirect';
+
+// Tells visits apart. The browser sends it again when it follows a redirect.
+const VISIT_HEADER = 'X-Inertia-Modal-Visit';
 
 // Tells that a visit loads the modal on the screen again.
 const RELOAD_HEADER = 'X-Inertia-Modal-Reload';
@@ -389,12 +393,37 @@ const leaveOutModal = (url) => Object.assign([], { [LEFT_OUT]: url });
 const leftOutBy = (modal) => modal?.[LEFT_OUT];
 
 /**
+ * Whether the server just answered with a modal that opens directly, after a redirect that asked for
+ * that, such as from a login page. Nothing of the page on the screen stays.
+ */
+const isRedirectedDirectly = (modal) => Boolean(modal?.direct && !modal.key);
+
+/**
  * The URL of the page on the screen, not counting the modal over it. A modal that was opened
  * directly shows over the last of its close URLs.
  */
 const backdropURL = ({ url, props: { _modal: modal } }) => modal
   ? modal.backdropURL ?? closeURLs(modal).at(-1)
   : url;
+
+/**
+ * The same URL for the app to use, in the form of Inertia's `usePage().url`: without the origin.
+ */
+const pageURL = (page) => {
+  // A server has no location. The base URL of a modal may be relative to its own URL.
+  const { pathname, search, hash } = new URL(backdropURL(page), new URL(page.url, 'http://localhost'));
+
+  return `${pathname}${search}${hash}`
+};
+
+/**
+ * The same as a server knows it, for what takes over the HTML of one. The browser may remember
+ * another URL than the base URL of the modal, from before a refresh.
+ */
+const serverPageURL = ({ url, props: { _modal: modal } }) => pageURL({
+  url,
+  props: { _modal: modal && { baseUrl: modal.baseUrl } },
+});
 
 /**
  * The modal of the page, after the page behind it was loaded from another URL, such as with a
@@ -584,7 +613,7 @@ const keepsCurrentPage = (page, current) => {
   const { _modal: modal } = page.props;
 
   if (modal && leftOutBy(modal) === undefined) {
-    return true
+    return !isRedirectedDirectly(modal)
   }
 
   return Boolean(current?.props._modal)
@@ -954,8 +983,14 @@ const sendToPages = ({ http, page: currentPage, onResponse }) => {
 
   const send = async (config) => {
     const page = currentPage();
+    const headers = { ...config.headers };
 
-    return onResponse(await client.request(config), config.headers ?? {}, page)
+    // Other requests of the app may go to another site, which may refuse a header it doesn't know.
+    if (headers['X-Inertia']) {
+      headers[VISIT_HEADER] = newKey();
+    }
+
+    return onResponse(await client.request({ ...config, headers }), headers, page)
   };
 
   const request = async (config) => {
@@ -964,10 +999,10 @@ const sendToPages = ({ http, page: currentPage, onResponse }) => {
     if (!part) {
       return send(config).catch((error) => {
         const page = currentPage();
-        const location = error.response?.headers[LOCATION_HEADER];
+        const { [LOCATION_HEADER]: location, [DIRECT_HEADER.toLowerCase()]: isDirect } = error.response?.headers ?? {};
 
         // Inertia is about to load this URL in full. It ignores the answer to a prefetch.
-        if (location && headers['X-Inertia'] && headers.Purpose !== 'prefetch' && hasNewAssets(error.response, config, page)) {
+        if (location && !isDirect && headers['X-Inertia'] && headers.Purpose !== 'prefetch' && hasNewAssets(error.response, config, page)) {
           rememberNextModal(page, location, headers);
         }
 
@@ -2460,6 +2495,10 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
       nextPage.props._modal = newModal;
     }
 
+    if (isRedirectedDirectly(nextPage.props._modal)) {
+      nextPage.props._modal = { ...nextPage.props._modal, key: newKey() };
+    }
+
     const leftOutAt = leftOutBy(nextPage.props._modal);
     const part = takePartOfPage(nextPage);
 
@@ -2707,7 +2746,7 @@ const controller = createModalController({
   afterRender: (callback) => setTimeout(callback),
 });
 
-const subscribe = (listener) => {
+const subscribe$1 = (listener) => {
   listeners.add(listener);
 
   return () => listeners.delete(listener)
@@ -2724,7 +2763,7 @@ const startWith = (modal) => {
 };
 
 const useModalState = () => {
-  const browserState = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const browserState = useSyncExternalStore(subscribe$1, snapshot, snapshot);
   const page = usePage();
 
   // A server renders pages of many users, who must not see each other's modals, so it only uses
@@ -2895,4 +2934,17 @@ const setupModal = (app, { wrapper, resolve } = {}) => {
   ))
 };
 
-export { modalData, setupModal, useModal };
+// The URL only changes with the page, which renders again then.
+const subscribe = () => () => {};
+
+/**
+ * The URL of the page itself, also while a modal is open over it. `usePage().url` and the address
+ * bar have the one of the modal then.
+ */
+const usePageUrl = () => {
+  const page = usePage();
+
+  return useSyncExternalStore(subscribe, () => pageURL(page), () => serverPageURL(page))
+};
+
+export { modalData, setupModal, useModal, usePageUrl };

@@ -239,12 +239,12 @@ test('the close URLs survive browser back and forward', async () => {
 })
 
 test('a modal that loads in full stays over the page only when the assets have changed', async () => {
-  const behind = async (location, options, version) => {
+  const behind = async (location, options, version, headers) => {
     window.sessionStorage.removeItem('inertia-modal-next')
     tab.loaded.length = 0
     server.respond = () => ({
       status: 409,
-      headers: { 'x-inertia-location': location, ...(version && { 'x-inertia-version': version }) },
+      headers: { 'x-inertia-location': location, ...(version && { 'x-inertia-version': version }), ...headers },
     })
     await visit(options.url ?? task, options)
 
@@ -264,6 +264,12 @@ test('a modal that loads in full stays over the page only when the assets have c
   assert.equal(await behind(task, { url: `${origin}/login`, method: 'post' }), undefined)
   assert.equal(await behind(task, { url: task, method: 'post' }), undefined)
   assert.equal(await behind(task, { url: `${origin}/latest` }), undefined)
+
+  // With `openDirectly()`.
+  const direct = { 'x-inertia-modal-direct': 'true' }
+
+  assert.equal(await behind(task, { url: `${origin}/login`, method: 'post' }, 'new', direct), undefined)
+  assert.equal(await behind(task, {}, undefined, direct), undefined)
 })
 
 test('going back after closing a modal skips the modal', async () => {

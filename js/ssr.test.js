@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { createInertiaApp } from '@inertiajs/vue3'
 import { createSSRApp, Fragment, h, Teleport } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { modal, useModal } from './vue/index.js'
+import { modal, useModal, usePageUrl } from './vue/index.js'
 
 const Dialog = {
   props: ['secret'],
@@ -71,7 +71,27 @@ test('a server only renders the place of a teleport', async () => {
   assert.ok(body.includes('<!--[--><!----><!--[--><!--teleport start--><!--teleport end--><!--]--><!--]-->'))
 })
 
-test('a server keeps the modals of requests at the same time apart', async () => {
+test('a server gives pages and modals the URL of the page', async () => {
+  const urls = []
+  const Reader = { setup: () => () => h('p', urls.push(usePageUrl().value)) }
+
+  const renderPage = (url, props) => createInertiaApp({
+    page: { component: 'Reader', url, version: null, props: { errors: {}, ...props } },
+    render: renderToString,
+    resolve: () => Reader,
+    setup: ({ App, props, plugin }) => createSSRApp({ render: () => h(App, props) }).use(plugin).use(modal),
+  })
+
+  await renderPage('/items?filter=done')
+
+  for (const baseUrl of ['https://app.test/items', '/items', '../items', '?tab=files']) {
+    await renderPage('/items/1', { _modal: { component: 'Reader', baseUrl, props: {}, direct: true } })
+  }
+
+  assert.deepEqual(urls, ['/items?filter=done', '/items', '/items', '/items', '/items/1?tab=files'])
+})
+
+test('a server keeps the modals and URLs of requests at the same time apart', async () => {
   const waiting = []
   const wrapper = {
     async setup(props, { slots }) {
@@ -80,10 +100,10 @@ test('a server keeps the modals of requests at the same time apart', async () =>
       return () => h('section', slots.default())
     },
   }
-  const Show = { props: ['secret'], setup: () => () => h('div', useModal().props.value.secret) }
+  const Show = { props: ['secret'], setup: () => () => h('div', `${useModal().props.value.secret} over ${usePageUrl().value}`) }
 
   const requests = ['Ann', 'Bob'].map((user) => createInertiaApp({
-    page: { component: 'Show', url: '/items', version: null, props: { errors: {}, _modal: { ...modalFor(user)._modal, direct: true } } },
+    page: { component: 'Show', url: '/items', version: null, props: { errors: {}, _modal: { ...modalFor(user)._modal, baseUrl: `/${user}`, direct: true } } },
     render: renderToString,
     resolve: () => Show,
     setup: ({ App, props, plugin }) => createSSRApp({ render: () => h(App, props) }).use(plugin).use(modal, { wrapper }),
@@ -97,8 +117,8 @@ test('a server keeps the modals of requests at the same time apart', async () =>
 
   const [ann, bob] = await Promise.all(requests)
 
-  assert.match(ann.body, /<div>secret of Ann<\/div>/)
-  assert.match(bob.body, /<div>secret of Bob<\/div>/)
+  assert.match(ann.body, /<div>secret of Ann over \/Ann<\/div>/)
+  assert.match(bob.body, /<div>secret of Bob over \/Bob<\/div>/)
 })
 
 test("a server renders pages with Inertia's automatic setup", async () => {

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { createInertiaApp } from '@inertiajs/react'
 import { createElement as h } from 'react'
 import { renderToString } from 'react-dom/server'
-import { setupModal, useModal } from './react/index.js'
+import { setupModal, useModal, usePageUrl } from './react/index.js'
 
 const Dialog = ({ secret }) => useModal().show ? h('div', null, secret) : null
 
@@ -62,6 +62,23 @@ test('useModal() gives the props of the modal of the page being rendered, like t
 
     assert.match(html, new RegExp(`<h1>${title}</h1>`))
   }
+})
+
+test('a server gives pages and modals the URL of the page', async () => {
+  const urls = []
+  const Reader = () => h('p', null, urls.push(usePageUrl()))
+
+  const renderPage = (url, props) => createInertiaApp({
+    page: { component: 'Reader', url, version: null, props: { errors: {}, ...props } },
+    render: renderToString,
+    resolve: () => Reader,
+    setup: ({ App, props }) => setupModal(h(App, props)),
+  })
+
+  await renderPage('/items?filter=done')
+  await renderPage('/items/1', { _modal: { component: 'Reader', baseUrl: 'https://app.test/items', props: {}, direct: true } })
+
+  assert.deepEqual(urls, ['/items?filter=done', '/items'])
 })
 
 test("a server renders pages with Inertia's automatic setup", async () => {

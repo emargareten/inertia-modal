@@ -2,6 +2,7 @@
 
 namespace Emargareten\InertiaModal\Tests;
 
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Session\Middleware\StartSession;
@@ -241,6 +242,62 @@ class ModalTest extends TestCase
         // Without a referer, Laravel uses the previous URL.
         $this->post('save', [], $headers)->assertRedirect(route('posts.show', [$this->post]));
         $this->assertTrue(config('inertia.store_previous_url'));
+    }
+
+    public function test_a_redirect_can_open_a_modal_directly()
+    {
+        Route::middleware([StartSession::class, Middleware::class])->group(function () {
+            Route::post('login', fn () => redirect('welcome')->openDirectly());
+            Route::get('welcome', fn () => redirect()->route('posts.show', [$this->post]));
+        });
+
+        $login = ['X-Inertia' => true, 'X-Inertia-Modal-Visit' => 'login'];
+
+        $this->post('login', [], $login)->assertRedirect('welcome');
+        $this->get('welcome', $login)->assertRedirect(route('posts.show', [$this->post]));
+
+        // The login page may send other requests in the meantime.
+        $this->visitModal('posts.show', ['X-Inertia-Modal-Visit' => 'another'])
+            ->assertHeader('X-Inertia-Modal')
+            ->assertJsonMissingPath('props._modal.direct');
+
+        $this->visitModal('posts.show', $login)
+            ->assertHeaderMissing('X-Inertia-Modal')
+            ->assertJsonPath('props._modal.direct', true);
+
+        // The login form may ask for only a part of a modal with the same component.
+        $this->visitModal('posts.show', [
+            ...$login,
+            'X-Inertia-Partial-Component' => 'Posts/Show',
+            'X-Inertia-Partial-Data' => '_modal.props',
+        ])->assertJsonPath('props._modal.direct', true);
+    }
+
+    public function test_a_redirect_without_a_session_of_its_own_can_open_a_modal_directly()
+    {
+        Route::middleware([StartSession::class, Middleware::class])
+            ->post('login', fn () => (new RedirectResponse(route('posts.show', [$this->post])))->openDirectly());
+
+        $this->post('login', [], ['X-Inertia' => true, 'X-Inertia-Modal-Visit' => 'login'])->assertRedirect();
+        $this->visitModal('posts.show', ['X-Inertia-Modal-Visit' => 'login'])->assertJsonPath('props._modal.direct', true);
+    }
+
+    public function test_the_client_is_told_to_open_a_modal_directly_when_it_has_old_assets()
+    {
+        Route::middleware([StartSession::class, Middleware::class])
+            ->post('login', fn () => redirect()->route('posts.show', [$this->post])->openDirectly());
+
+        Inertia::version('new');
+
+        $visit = fn (string $id) => ['X-Inertia' => true, 'X-Inertia-Version' => 'old', 'X-Inertia-Modal-Visit' => $id];
+
+        $this->post('login', [], $visit('login'))->assertRedirect();
+        $this->get(route('posts.show', [$this->post]), $visit('login'))
+            ->assertConflict()
+            ->assertHeader('X-Inertia-Modal-Direct');
+        $this->get(route('posts.show', [$this->post]), $visit('another'))
+            ->assertConflict()
+            ->assertHeaderMissing('X-Inertia-Modal-Direct');
     }
 
     public function test_a_modal_can_have_every_type_of_prop()

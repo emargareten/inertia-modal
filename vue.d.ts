@@ -27,3 +27,9 @@ export function useModal(): {
     leave: (options?: Parameters<typeof router.visit>[1]) => void
     props: Ref<Record<string, unknown> | undefined>
 }
+
+/**
+ * The URL of the page itself, such as `/users?tab=details`, also while a modal is open over it.
+ * `usePage().url` and the address bar have the one of the modal then.
+ */
+export function usePageUrl(): Readonly<Ref<string>>

@@ -1,4 +1,4 @@
-import { backdropURL, leftOutBy } from './backdrop.js'
+import { backdropURL, isRedirectedDirectly, leftOutBy } from './backdrop.js'
 import { isSameURL } from './url.js'
 
 /**
@@ -9,7 +9,7 @@ const keepsCurrentPage = (page, current) => {
   const { _modal: modal } = page.props
 
   if (modal && leftOutBy(modal) === undefined) {
-    return true
+    return !isRedirectedDirectly(modal)
   }
 
   return Boolean(current?.props._modal)

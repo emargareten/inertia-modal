@@ -29,9 +29,13 @@ export const startBrowser = (html) => {
   class XMLHttpRequest {
     upload = {}
     status = 200
-    responseText = JSON.stringify(pageBehind)
 
-    open() {}
+    open(method, url) {
+      const { pathname, search } = new URL(url, window.location.href)
+
+      this.responseText = JSON.stringify({ ...pageBehind, url: `${pathname}${search}` })
+    }
+
     setRequestHeader() {}
     getAllResponseHeaders = () => 'x-inertia: true'
     send = () => later(() => this.onload())
@@ -39,7 +43,7 @@ export const startBrowser = (html) => {
 
   Object.assign(window, { XMLHttpRequest, scrollTo() {}, requestAnimationFrame: later })
 
-  const names = ['document', 'location', 'CustomEvent', 'Element', 'SVGElement', 'MathMLElement', 'HTMLIFrameElement', 'XMLHttpRequest']
+  const names = ['document', 'location', 'CustomEvent', 'Element', 'HTMLElement', 'SVGElement', 'MathMLElement', 'HTMLIFrameElement', 'XMLHttpRequest']
 
   for (const name of names) {
     globalThis[name] = window[name]

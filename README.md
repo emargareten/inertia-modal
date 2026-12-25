@@ -19,15 +19,7 @@ Return `Inertia::modal()` instead of `Inertia::render()` from its controller:
 return Inertia::modal('Users/Show', ['user' => $user])->baseUrl('/users');
 ```
 
-And use your own dialog in its component:
-
-```vue
-<ModalDialog :title="user.name">
-  <p>{{ user.email }}</p>
-</ModalDialog>
-```
-
-`ModalDialog` is [a short component](#the-dialog) that you write once, with a native `<dialog>` or any component library.
+And show it in [a dialog of your choice](#the-component), such as the one of shadcn.
 
 ## Features
 
@@ -160,105 +152,59 @@ public function show(User $user): Modal
 
 `baseUrl()` sets the page to show behind the modal when its URL is opened directly. Every modal needs one. For a named route or a controller action, there are two shortcuts: `baseRoute('users.index')` and `baseAction([UserController::class, 'index'])`.
 
-### The dialog
+### The component
 
-Write your dialog once, and use it for all modals. It gets what it needs from `useModal()`, which works in every component inside a modal:
-
-- `show`: whether the modal should be visible
-- `close()`: only hides the modal, by setting `show` to `false`
-- `leave()`: removes the modal, and goes back to the page that it was opened from
-- `props`: the props of the modal
-
-This one uses the `<dialog>` of the browser, which takes care of the focus. It also closes by itself on Escape and, in newer browsers, on a click outside (`closedby`), so its `close` event calls both `close()` and `leave()`. The classes are from Tailwind.
-
-In Vue, `show` and `props` are refs:
+Show the content in a dialog, such as the one of [shadcn-vue](https://www.shadcn-vue.com/docs/components/dialog):
 
 ```vue
-<!-- Components/ModalDialog.vue -->
 <script setup>
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useModal } from 'inertia-modal/vue'
-import { ref, watchEffect } from 'vue'
 
-defineProps({ title: String })
+defineProps({ user: Object })
 
 const { show, close, leave } = useModal()
-const dialog = ref()
-
-watchEffect(() => {
-  show.value ? dialog.value.showModal() : dialog.value.close()
-}, { flush: 'post' })
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    :aria-label="title"
-    closedby="any"
-    class="m-auto w-full max-w-lg bg-white p-6 backdrop:bg-black/50"
-    @close="close(); leave()"
-  >
-    <h2>{{ title }}</h2>
-    <slot />
-    <button type="button" @click="close">Close</button>
-  </dialog>
+  <Dialog :open="show" @update:open="close">
+    <DialogContent @close-auto-focus="show || leave()">
+      <DialogTitle>{{ user.name }}</DialogTitle>
+      <p>{{ user.email }}</p>
+    </DialogContent>
+  </Dialog>
 </template>
 ```
 
-In React, they are plain values:
+Or in React, with [shadcn](https://ui.shadcn.com/docs/components/dialog):
 
 ```jsx
-// Components/ModalDialog.jsx
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useModal } from 'inertia-modal/react'
-import { useEffect, useRef } from 'react'
 
-export default function ModalDialog({ title, children }) {
+export default function Show({ user }) {
   const { show, close, leave } = useModal()
-  const dialog = useRef(null)
-
-  useEffect(() => {
-    show ? dialog.current.showModal() : dialog.current.close()
-  }, [show])
 
   return (
-    <dialog
-      ref={dialog}
-      aria-label={title}
-      closedby="any"
-      className="m-auto w-full max-w-lg bg-white p-6 backdrop:bg-black/50"
-      onClose={() => { close(); leave() }}
-    >
-      <h2>{title}</h2>
-      {children}
-      <button type="button" onClick={close}>Close</button>
-    </dialog>
+    // With Radix, use `onCloseAutoFocus={() => show || leave()}` on `DialogContent` instead of `onOpenChangeComplete`.
+    <Dialog open={show} onOpenChange={close} onOpenChangeComplete={(open) => open || leave()}>
+      <DialogContent>
+        <DialogTitle>{user.name}</DialogTitle>
+        <p>{user.email}</p>
+      </DialogContent>
+    </Dialog>
   )
 }
 ```
 
-You can use the dialog of any component library instead, such as Headless UI, Reka UI, Radix or shadcn. Open it with `show`, call `close()` when it asks to close, and `leave()` once it has closed. If a library puts its dropdowns or toasts in `body`, use its dialog as well, since a native `<dialog>` covers everything outside it.
+This is just an example. You can use any other dialog, or write your own, with what `useModal()` gives you:
 
-`leave()` removes the modal at once. To animate the closing, call it when the animation is over, such as in `@after-leave` of a Vue `<Transition>`. The example app has an animated dialog with Headless UI, in [Vue](workbench/resources/js/vue/Components/ModalDialog.vue) and in [React](workbench/resources/js/react/Components/ModalDialog.jsx).
+- `show`: whether the modal should be visible
+- `close()`: hides the modal, by setting `show` to `false`
+- `leave()`: removes the modal, and goes back to the page that it was opened from. Call it once the modal is hidden.
+- `props`: the props of the modal
 
-### The component
-
-With that dialog, the component of a modal is as short as the one of a page:
-
-```vue
-<!-- Pages/Users/Show.vue -->
-<script setup>
-import ModalDialog from '../../Components/ModalDialog.vue'
-
-defineProps({ user: Object })
-</script>
-
-<template>
-  <ModalDialog :title="user.name">
-    <p>{{ user.email }}</p>
-  </ModalDialog>
-</template>
-```
-
-The rest of the examples use Vue. In React, everything is the same, with imports from `inertia-modal/react`.
+In Vue, `show` and `props` are refs. The rest of the examples use Vue, but everything is the same in React, with imports from `inertia-modal/react`.
 
 ### Closing a modal
 
@@ -380,6 +326,19 @@ Use `router.reload()` for this, also when the page loads data as it mounts. A vi
 To clear a filter, send an empty value, such as `search: ''`, instead of `undefined`. The filter stays out of the address bar, unless the URL of the modal has the same parameter. Closing the modal leads to the page with that filter.
 
 Without `only` or `except`, `router.reload()` and `usePoll()` just reload the modal while it is open. To keep the page behind it polling, name its props: `usePoll(5000, { only: ['users'] })`.
+
+### Its own URL
+
+While a modal is open, `usePage().url` and the address bar have the URL of the modal. `usePageUrl()` gives the page its own URL, such as for the tab that it starts on after a refresh, or for the active item of a menu in the layout:
+
+```js
+import { usePageUrl } from 'inertia-modal/vue'
+
+const url = usePageUrl() // a ref with '/users?tab=roles'
+const isActive = (href) => url.value.startsWith(href)
+```
+
+In React, it's a plain string. Without a modal, it's the same as `usePage().url`.
 
 ### Refreshing it when a modal opens
 
@@ -533,7 +492,7 @@ Only `leave()` accepts `preserveState: false`. In a link or another visit that o
 - **When the base URL redirects**, the page that it leads to shows behind the modal.
 - **When the base URL fails**, such as for a user who may not see that page, the browser goes there, so the user sees your error page.
 - **Flash data** from `Inertia::flash()` arrives together with the page, so that your layout can show it.
-- **After logging in**, have the browser load the intended URL in full, with `return Inertia::location(redirect()->intended('/dashboard'))`. Otherwise a modal opens over the login page.
+- **After logging in**, redirect with `return redirect()->intended('/dashboard')->openDirectly()`. Otherwise a modal opens over the login page. This works for every redirect, except to a URL with a fragment, such as `/users/1#roles`. If the intended URL may not be an Inertia page, such as a download, use `return Inertia::location(redirect()->intended('/dashboard'))` instead, which loads it in full.
 - **When both set a title** with `<Head>`, the browser shows the one of the page. With Inertia's `serverHead` option, it stays the one of the modal.
 
 ### Server-side rendering

@@ -109,12 +109,37 @@ export const leaveOutModal = (url) => Object.assign([], { [LEFT_OUT]: url })
 export const leftOutBy = (modal) => modal?.[LEFT_OUT]
 
 /**
+ * Whether the server just answered with a modal that opens directly, after a redirect that asked for
+ * that, such as from a login page. Nothing of the page on the screen stays.
+ */
+export const isRedirectedDirectly = (modal) => Boolean(modal?.direct && !modal.key)
+
+/**
  * The URL of the page on the screen, not counting the modal over it. A modal that was opened
  * directly shows over the last of its close URLs.
  */
 export const backdropURL = ({ url, props: { _modal: modal } }) => modal
   ? modal.backdropURL ?? closeURLs(modal).at(-1)
   : url
+
+/**
+ * The same URL for the app to use, in the form of Inertia's `usePage().url`: without the origin.
+ */
+export const pageURL = (page) => {
+  // A server has no location. The base URL of a modal may be relative to its own URL.
+  const { pathname, search, hash } = new URL(backdropURL(page), new URL(page.url, 'http://localhost'))
+
+  return `${pathname}${search}${hash}`
+}
+
+/**
+ * The same as a server knows it, for what takes over the HTML of one. The browser may remember
+ * another URL than the base URL of the modal, from before a refresh.
+ */
+export const serverPageURL = ({ url, props: { _modal: modal } }) => pageURL({
+  url,
+  props: { _modal: modal && { baseUrl: modal.baseUrl } },
+})
 
 /**
  * The modal of the page, after the page behind it was loaded from another URL, such as with a

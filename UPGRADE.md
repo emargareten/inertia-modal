@@ -145,7 +145,7 @@ The first response now only has the modal, and not the page behind it:
 
 - After a refresh, the modal keeps the page that was behind it, instead of going back to its base URL. Check the pages that your modals open over:
   - A page that visits its own URL when it mounts, such as with `router.get()`, closes the modal. Use `router.reload({ only: ['users'], data: { ... } })` instead, with the names of the page's props.
-  - A page that reads its filters from the address bar when it mounts finds the URL of the modal there. Pass them to the page as props instead.
+  - A page that reads its filters from the address bar when it mounts finds the URL of the modal there. Pass them to the page as props instead, or read them from [`usePageUrl()`](README.md#its-own-url).
 - When the base URL redirects, the modal stays open over the page that it leads to.
 - When the modal and the page both set a title with `<Head>`, the browser shows the one of the page.
 

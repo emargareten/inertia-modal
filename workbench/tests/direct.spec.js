@@ -164,6 +164,41 @@ test('a refresh keeps the page and the modal beneath a modal', async ({ page }) 
   await expect(page).toHaveURL('/people')
 })
 
+test('a redirect can open a modal with its own page behind it', async ({ page }) => {
+  const dialog = page.getByRole('dialog', { name: 'Add a task' })
+  const requests = []
+
+  await page.route('/invitations/6', (route) => route.continue({ url: new URL('/login', page.url()).href }))
+  await page.goto('/people')
+  page.on('request', (request) => requests.push(request.resourceType()))
+  await page.getByRole('button', { name: 'Accept it for them' }).click()
+
+  await expect(dialog.getByRole('heading')).toBeVisible()
+  await expect(page).toHaveURL('/tasks/create')
+  await expect(taskList(page)).toHaveCount(15)
+  expect(requests).not.toContain('document')
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL('/tasks')
+})
+
+test('the layout knows the URL of the page behind a modal', async ({ page }) => {
+  // Not by its role, since a dialog hides the page behind it from screen readers.
+  const current = page.locator('nav [aria-current=page]')
+  const heading = page.getByRole('heading', { name: 'Add a task' })
+
+  await page.goto('/people')
+  await page.getByRole('link', { name: 'Add task' }).click()
+  await expect(heading).toBeVisible()
+  await expect(page).toHaveURL('/tasks/create')
+  await expect(current).toHaveText('People')
+
+  await page.reload()
+  await expect(heading).toBeVisible()
+  await expect(current).toHaveText('People')
+})
+
 test('a refresh keeps the filter of the page behind the modal', async ({ page }) => {
   await page.goto('/tasks?search=doors')
   await expect(taskList(page)).toHaveCount(1)

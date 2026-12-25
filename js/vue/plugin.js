@@ -1,12 +1,13 @@
 import { App, http, router, usePage } from '@inertiajs/vue3'
 import { cloneVNode, getCurrentInstance, h, inject, isVNode, toRaw, watch } from 'vue'
-import { isDirect } from '../core/backdropLoader.js'
+import { isDirect, isServerRendered } from '../core/backdropLoader.js'
 import { restoreModal } from '../core/rememberedModal.js'
 import { setResolver } from '../core/resolver.js'
 import { followVisits } from '../core/visits.js'
 import { Modals } from './Modals.js'
 import { dropTeleportedModal } from './teleport.js'
 import { provideServerModal, startWith } from './useModal.js'
+import { provideServerPageUrl } from './usePageUrl.js'
 
 const MODALS = Symbol('inertia-modal')
 let rendersModals = false
@@ -42,8 +43,13 @@ const renderModals = () => {
     // A server does not load components while it renders.
     if (typeof window === 'undefined') {
       provideServerModal(component)
+      provideServerPageUrl()
     } else if (component && !dropTeleportedModal(getCurrentInstance().vnode.el)) {
       startWith(component)
+
+      if (isServerRendered()) {
+        provideServerPageUrl()
+      }
     }
 
     return () => {
