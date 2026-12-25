@@ -21,6 +21,12 @@ use UnitEnum;
 
 class Modal implements Responsable
 {
+    /**
+     * Holds the ID of the visit that was redirected with `openDirectly()`. Every visit has a new
+     * one, so it does not have to be removed.
+     */
+    public const DIRECT_SESSION_KEY = 'inertia-modal.direct';
+
     protected array $props;
 
     protected string $baseUrl;
@@ -114,10 +120,23 @@ class Modal implements Responsable
     /**
      * Whether there is no page on the screen to show the modal over, such as after a refresh,
      * or the client asks for the page behind another modal, which turns out to be this modal.
+     * A redirect with `openDirectly()` asks for the same, such as one from a login page.
      */
     protected function isOpenedDirectly(): bool
     {
-        return ! request()->header(Header::INERTIA) || request()->header('X-Inertia-Modal-Direct');
+        return ! request()->header(Header::INERTIA)
+            || request()->header('X-Inertia-Modal-Direct')
+            || self::isRedirectedDirectly();
+    }
+
+    /**
+     * Whether the request follows a redirect with `openDirectly()`.
+     */
+    public static function isRedirectedDirectly(): bool
+    {
+        $visit = request()->header('X-Inertia-Modal-Visit');
+
+        return $visit && request()->hasSession() && request()->session()->get(self::DIRECT_SESSION_KEY) === $visit;
     }
 
     /**
@@ -128,7 +147,7 @@ class Modal implements Responsable
     protected function renderDirectly(): SymfonyResponse
     {
         $props = $this->modalProps();
-        $props['_modal']['direct'] = true;
+        $props['_modal']['direct'] = Inertia::always(true);
 
         // Inertia would report these now, while the page that shows them is not there yet. Older
         // versions of Inertia have no `pullFlashed()`.

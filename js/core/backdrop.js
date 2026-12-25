@@ -109,6 +109,12 @@ export const leaveOutModal = (url) => Object.assign([], { [LEFT_OUT]: url })
 export const leftOutBy = (modal) => modal?.[LEFT_OUT]
 
 /**
+ * Whether the server just answered with a modal that opens directly, after a redirect that asked for
+ * that, such as from a login page. Nothing of the page on the screen stays.
+ */
+export const isRedirectedDirectly = (modal) => Boolean(modal?.direct && !modal.key)
+
+/**
  * The URL of the page on the screen, not counting the modal over it. A modal that was opened
  * directly shows over the last of its close URLs.
  */

@@ -1,10 +1,10 @@
-import { applyBackdrop, backdropURL, forgetNewModals, leaveOutModal, leftOutBy, moveBackdrop, takeNewModal } from './backdrop.js'
+import { applyBackdrop, backdropURL, forgetNewModals, isRedirectedDirectly, leaveOutModal, leftOutBy, moveBackdrop, takeNewModal } from './backdrop.js'
 import { createBackdropLoader } from './backdropLoader.js'
 import { closeURL } from './closeURLs.js'
 import { createInfiniteScroll } from './infiniteScroll.js'
 import { REDIRECT_HEADER, RELOAD_HEADER } from './modalHeaders.js'
 import { trackEntry } from './modalHistory.js'
-import { giveKey, reloadsModal } from './modalKey.js'
+import { giveKey, newKey, reloadsModal } from './modalKey.js'
 import { createPageProps, followBackdrop, rememberLoaded } from './pageProps.js'
 import { sendToPages, takePartOfPage } from './pageRequests.js'
 import { flushModals, rememberPrefetched } from './prefetchedModals.js'
@@ -108,6 +108,10 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
 
     if (newModal) {
       nextPage.props._modal = newModal
+    }
+
+    if (isRedirectedDirectly(nextPage.props._modal)) {
+      nextPage.props._modal = { ...nextPage.props._modal, key: newKey() }
     }
 
     const leftOutAt = leftOutBy(nextPage.props._modal)

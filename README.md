@@ -492,7 +492,7 @@ Only `leave()` accepts `preserveState: false`. In a link or another visit that o
 - **When the base URL redirects**, the page that it leads to shows behind the modal.
 - **When the base URL fails**, such as for a user who may not see that page, the browser goes there, so the user sees your error page.
 - **Flash data** from `Inertia::flash()` arrives together with the page, so that your layout can show it.
-- **After logging in**, have the browser load the intended URL in full, with `return Inertia::location(redirect()->intended('/dashboard'))`. Otherwise a modal opens over the login page.
+- **After logging in**, redirect with `return redirect()->intended('/dashboard')->openDirectly()`. Otherwise a modal opens over the login page. This works for every redirect, except to a URL with a fragment, such as `/users/1#roles`. If the intended URL may not be an Inertia page, such as a download, use `return Inertia::location(redirect()->intended('/dashboard'))` instead, which loads it in full.
 - **When both set a title** with `<Head>`, the browser shows the one of the page. With Inertia's `serverHead` option, it stays the one of the modal.
 
 ### Server-side rendering

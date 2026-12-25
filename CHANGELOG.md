@@ -7,6 +7,7 @@ All notable changes to `inertia-modal` will be documented in this file.
 ### Added
 
 - `usePageUrl()`, which gives a page and its layout their own URL while a modal is open over them, such as for a tab or the active item of a menu.
+- `openDirectly()` on a redirect, such as after logging in, which opens a modal over its own page instead of the page on the screen.
 
 ## [v5.0.0](https://github.com/emargareten/inertia-modal/compare/v4.4.0...v5.0.0) - 2026-12-24
 

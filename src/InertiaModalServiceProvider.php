@@ -7,6 +7,7 @@ use Closure;
 use Emargareten\InertiaModal\Testing\ModalAssertions;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
@@ -28,12 +29,30 @@ class InertiaModalServiceProvider extends ServiceProvider
             return new Modal($component, $props);
         });
 
+        // Has the modal that a redirect leads to open with its base page behind it, instead of over
+        // the page on the screen. The browser sends the same ID again when it follows redirects.
+        RedirectResponse::macro('openDirectly', function () {
+            if (request()->hasSession()) {
+                request()->session()->put(Modal::DIRECT_SESSION_KEY, request()->header('X-Inertia-Modal-Visit'));
+            }
+
+            return $this;
+        });
+
         // The browser loads the page behind a modal by itself, while the user is at the modal. So
         // that page is not the previous URL, which `back()` uses when there is no referer.
         Event::listen(RouteMatched::class, function (RouteMatched $event) {
             if ($event->request->hasHeader('X-Inertia-Modal-Direct')) {
                 $event->request->attributes->set(self::class, config('inertia.store_previous_url'));
                 config(['inertia.store_previous_url' => false]);
+            }
+        });
+
+        // When the assets of the app changed, Inertia has the browser load the modal in full instead.
+        // This tells it to not show that over the page on the screen.
+        Event::listen(RequestHandled::class, function (RequestHandled $event) {
+            if ($event->response->getStatusCode() === 409 && Modal::isRedirectedDirectly()) {
+                $event->response->headers->set('X-Inertia-Modal-Direct', 'true');
             }
         });
 

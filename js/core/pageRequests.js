@@ -1,5 +1,6 @@
 import { leftOutBy } from './backdrop.js'
-import { BACKDROP_HEADER } from './modalHeaders.js'
+import { BACKDROP_HEADER, DIRECT_HEADER, VISIT_HEADER } from './modalHeaders.js'
+import { newKey } from './modalKey.js'
 import { rememberNextModal } from './rememberedModal.js'
 import { readLazily } from './response.js'
 import { isSamePath, onThisOrigin } from './url.js'
@@ -99,8 +100,14 @@ export const sendToPages = ({ http, page: currentPage, onResponse }) => {
 
   const send = async (config) => {
     const page = currentPage()
+    const headers = { ...config.headers }
 
-    return onResponse(await client.request(config), config.headers ?? {}, page)
+    // Other requests of the app may go to another site, which may refuse a header it doesn't know.
+    if (headers['X-Inertia']) {
+      headers[VISIT_HEADER] = newKey()
+    }
+
+    return onResponse(await client.request({ ...config, headers }), headers, page)
   }
 
   const request = async (config) => {
@@ -109,10 +116,10 @@ export const sendToPages = ({ http, page: currentPage, onResponse }) => {
     if (!part) {
       return send(config).catch((error) => {
         const page = currentPage()
-        const location = error.response?.headers[LOCATION_HEADER]
+        const { [LOCATION_HEADER]: location, [DIRECT_HEADER.toLowerCase()]: isDirect } = error.response?.headers ?? {}
 
         // Inertia is about to load this URL in full. It ignores the answer to a prefetch.
-        if (location && headers['X-Inertia'] && headers.Purpose !== 'prefetch' && hasNewAssets(error.response, config, page)) {
+        if (location && !isDirect && headers['X-Inertia'] && headers.Purpose !== 'prefetch' && hasNewAssets(error.response, config, page)) {
           rememberNextModal(page, location, headers)
         }
 
