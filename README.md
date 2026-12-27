@@ -470,11 +470,11 @@ public function destroy(User $user)
 {
     $user->delete();
 
-    return Modal::close('/users');
+    return Modal::close();
 }
 ```
 
-The URL is for requests without a modal, which redirect there. It works for any request other than `GET`.
+It works for any request other than `GET`. A request without a modal redirects back, or to the URL that you pass, such as `Modal::close('/users')`.
 
 ### Keeping a closed modal in the browser history
 
