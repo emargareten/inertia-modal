@@ -229,11 +229,15 @@ await createInertiaApp({
 
 const dialog = () => container.querySelector('dialog')
 
-/** Remove the modal once it has left the screen, like a modal does after its transition. */
-const removeModal = async () => {
-  await until(() => dialog()?.getAttribute('data-show') === 'false')
-  modal.leave()
-  await until(() => dialog() === null)
+/** Have the modal animate out until the test calls the function that this returns. */
+const animateOut = () => {
+  const animation = { playState: 'running', effect: { getComputedTiming: () => ({ endTime: 200 }) } }
+
+  document.getAnimations = () => dialog()?.getAttribute('data-show') === 'false' ? [animation] : []
+
+  return () => {
+    delete document.getAnimations
+  }
 }
 
 test('a modal opens over the first page', async () => {
@@ -270,20 +274,23 @@ test('another modal takes the place of the one on the screen', async () => {
   assert.equal(shown.Show.size, instancesShown + 1)
 })
 
-test('close() hides the modal and keeps it rendered', async () => {
+test('close() hides the modal, then returns to the modal beneath', async () => {
+  const finish = animateOut()
+
   modal.close()
   await until(() => dialog()?.getAttribute('data-show') === 'false')
 
   assert.equal(dialog().textContent, 'Item 2')
   assert.equal(tab.url, other)
+
+  finish()
+  await until(() => dialog()?.textContent === 'Item 1' && dialog().getAttribute('data-show') === 'true')
+
+  assert.equal(tab.url, item)
+  assert.equal(server.requests.at(-1).headers['x-inertia-modal-close'], 'true')
 })
 
-test('closing returns to the modal beneath, then to the page', async () => {
-  modal.leave()
-  await until(() => dialog()?.textContent === 'Item 1' && tab.url === item)
-
-  assert.equal(server.requests.at(-1).headers['x-inertia-modal-close'], 'true')
-
+test('leave() returns to the page', async () => {
   modal.leave()
   await until(() => dialog() === null && tab.url === list)
 
@@ -408,20 +415,21 @@ test('a page that comes back with validation errors keeps its props behind a mod
 
 test('a modal stays mounted while it leaves for a page with another layout', async () => {
   router.visit(list)
-  await until(() => container.querySelector('p')?.textContent === 'Items')
-  await removeModal()
+  await until(() => container.querySelector('p')?.textContent === 'Items' && dialog() === null)
 
   router.visit(item)
   await until(() => dialog()?.getAttribute('data-show') === 'true')
 
   const instancesShown = shown.Show.size
+  const finish = animateOut()
 
   router.visit(login)
   await until(() => container.querySelector('form') !== null && dialog()?.getAttribute('data-show') === 'false')
 
   assert.equal(dialog().textContent, 'Item 1')
 
-  await removeModal()
+  finish()
+  await until(() => dialog() === null)
 
   router.visit(list)
   await until(() => container.textContent === 'Items')
@@ -507,7 +515,7 @@ test('useModal() on the next page shows no modal after leaving one', async () =>
 
   router.visit(login)
   await until(() => container.querySelector('form')?.getAttribute('data-modal') === 'false:none')
-  await removeModal()
+  await until(() => dialog() === null)
 })
 
 test('useModal() follows the props of every page', async () => {

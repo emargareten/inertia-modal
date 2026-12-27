@@ -1,5 +1,8 @@
 export const CLOSE_HEADER = 'X-Inertia-Modal-Close'
 
+// Holds back the answer to a visit until a modal has animated out. It does not leave the browser.
+export const HOLD_HEADER = 'X-Inertia-Modal-Hold'
+
 // Tells where to load props of the page behind the modal from. It does not leave the browser.
 export const BACKDROP_HEADER = 'X-Inertia-Modal-Backdrop'
 

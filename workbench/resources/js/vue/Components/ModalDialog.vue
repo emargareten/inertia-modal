@@ -4,10 +4,9 @@ import { useModal } from 'inertia-modal/vue'
 
 defineProps({ title: String })
 
-const { show, close, leave } = useModal()
+const { show, close } = useModal()
 </script>
 
-<!-- A modal as a dialog. It leaves the modal once it has animated out. -->
 <template>
   <TransitionRoot appear as="template" :show="show">
     <Dialog class="relative z-30" @close="close">
@@ -17,7 +16,6 @@ const { show, close, leave } = useModal()
         enter-from="opacity-0"
         leave="transition duration-150"
         leave-to="opacity-0"
-        @after-leave="leave()"
       >
         <div class="fixed inset-0 bg-tile-950/45" />
       </TransitionChild>

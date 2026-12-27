@@ -1,5 +1,5 @@
 import { leftOutBy } from './backdrop.js'
-import { BACKDROP_HEADER, DIRECT_HEADER, VISIT_HEADER } from './modalHeaders.js'
+import { BACKDROP_HEADER, DIRECT_HEADER, HOLD_HEADER, VISIT_HEADER } from './modalHeaders.js'
 import { newKey } from './modalKey.js'
 import { rememberNextModal } from './rememberedModal.js'
 import { readLazily } from './response.js'
@@ -100,14 +100,21 @@ export const sendToPages = ({ http, page: currentPage, onResponse }) => {
 
   const send = async (config) => {
     const page = currentPage()
-    const headers = { ...config.headers }
+    const { [HOLD_HEADER]: hold = (answer) => answer, ...headers } = config.headers ?? {}
 
     // Other requests of the app may go to another site, which may refuse a header it doesn't know.
     if (headers['X-Inertia']) {
       headers[VISIT_HEADER] = newKey()
     }
 
-    return onResponse(await client.request({ ...config, headers }), headers, page)
+    const response = await hold(client.request({ ...config, headers }))
+
+    // Older versions of Inertia still take the answer to a visit that was cancelled after it arrived.
+    if (config.signal?.aborted) {
+      return new Promise(() => {})
+    }
+
+    return onResponse(response, headers, page)
   }
 
   const request = async (config) => {
