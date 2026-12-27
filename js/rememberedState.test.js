@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, beforeEach, test } from 'node:test'
-import { origin, server, settle } from './testing/browser.js'
+import { origin, server, settle, tab } from './testing/browser.js'
 import { createAppOnScreen, screen } from './testing/renderer.js'
 
 // Its own app, with a page and modals that remember what the user types.
@@ -214,3 +214,36 @@ test('the page still remembers its own, also what changes while a modal is open'
   assert.equal(router.restore('search'), 'ab')
   assert.equal(router.restore('EditUser'), undefined)
 })
+
+for (const [name, from] of [['another page', other], ['the same page with a filter', `${list}?page=2`]]) {
+  test(`the base page that a modal shows instead of ${name} remembers its own as well`, async () => {
+    server.respond = (request) => {
+      const response = request.url === from ? { ...respond({ url: from.replace('?page=2', '') }), url: from.replace(origin, '') } : respond(request)
+
+      // Like `refreshPage(base: true)`.
+      if (request.url === edit('ann')) {
+        Object.assign(response.props._modal, { forceBase: true, refreshPage: true })
+      }
+
+      return response
+    }
+
+    await visit(from)
+    await visit(edit('ann'))
+    assert.equal(shows(), '<p>users</p><dialog>ann</dialog>')
+
+    search.value = 'typed'
+    await settle()
+    current.leave()
+    await settle()
+    assert.equal(tab.url, list)
+    assert.equal(router.restore('search'), 'typed')
+    assert.equal(router.restore('EditUser'), undefined)
+
+    await visit(edit('ben'))
+    assert.equal(form.name, 'ben')
+    current.leave()
+    await settle()
+    assert.equal(router.restore('search'), 'typed')
+  })
+}
