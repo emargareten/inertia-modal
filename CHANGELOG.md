@@ -4,6 +4,10 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v5.1.0...HEAD)
 
+### Added
+
+- `openModal()`, which opens a modal without a request, for modals that need nothing from the server.
+
 ## [v5.1.0](https://github.com/emargareten/inertia-modal/compare/v5.0.0...v5.1.0) - 2026-12-25
 
 ### Added

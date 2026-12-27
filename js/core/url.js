@@ -51,6 +51,15 @@ export const onThisOrigin = (url) => {
 }
 
 /**
+ * The URL as Inertia has it in `usePage().url`: without the origin.
+ */
+export const withoutOrigin = (url, base = window.location.href) => {
+  const { pathname, search, hash } = new URL(url, base)
+
+  return `${pathname}${search}${hash}`
+}
+
+/**
  * Whether two URLs have the same values for a parameter.
  */
 export const hasSameValues = (url, otherURL, name) => {

@@ -1,6 +1,6 @@
 import { closeURLs, nextCloseURLs } from './closeURLs.js'
 import { mergeShared } from './sharedProps.js'
-import { isSameURL, keepFragment } from './url.js'
+import { isSameURL, keepFragment, withoutOrigin } from './url.js'
 
 // What Inertia remembers about the props of a page.
 const PAGE_METADATA = ['scrollProps', 'deferredProps', 'sharedProps', 'onceProps', 'rescuedProps', 'liveProps']
@@ -123,14 +123,10 @@ export const backdropURL = ({ url, props: { _modal: modal } }) => modal
   : url
 
 /**
- * The same URL for the app to use, in the form of Inertia's `usePage().url`: without the origin.
+ * The same URL for the app to use. A server has no location, and the base URL of a modal may be
+ * relative to its own URL.
  */
-export const pageURL = (page) => {
-  // A server has no location. The base URL of a modal may be relative to its own URL.
-  const { pathname, search, hash } = new URL(backdropURL(page), new URL(page.url, 'http://localhost'))
-
-  return `${pathname}${search}${hash}`
-}
+export const pageURL = (page) => withoutOrigin(backdropURL(page), new URL(page.url, 'http://localhost'))
 
 /**
  * The same as a server knows it, for what takes over the HTML of one. The browser may remember
