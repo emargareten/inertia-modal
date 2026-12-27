@@ -1,6 +1,6 @@
 import { afterAnimations } from './animations.js'
 import { closeURL, closeURLs } from './closeURLs.js'
-import { CLOSE_HEADER, HOLD_HEADER } from './modalHeaders.js'
+import { CLOSE_HEADER, HOLD_HEADER, KEEP_HEADER } from './modalHeaders.js'
 import { dropModal } from './modalHistory.js'
 
 /**
@@ -78,6 +78,9 @@ export const createModalController = ({ router, progress, modal, render, show, a
     const current = modal()
 
     if (!current?.component) {
+      // The user may go back to a modal that stayed in the browser history.
+      closedKey = undefined
+
       return hide()
     }
 
@@ -158,7 +161,7 @@ export const createModalController = ({ router, progress, modal, render, show, a
    * Hold back the answer to a request until the modal is hidden. The progress bar of Inertia only
    * shows when the answer takes longer than that.
    */
-  const holdAnswer = async (request, hidden) => {
+  const holdAnswer = async (request, hidden, showProgress = true) => {
     let isAnswered = false
     const answered = () => {
       isAnswered = true
@@ -170,7 +173,7 @@ export const createModalController = ({ router, progress, modal, render, show, a
     await null
     await hidden()
 
-    if (!isAnswered) {
+    if (!isAnswered && showProgress) {
       progress.reveal(true)
     }
 
@@ -181,8 +184,14 @@ export const createModalController = ({ router, progress, modal, render, show, a
    * Close the modal. The page behind it loads while the modal animates out, and shows after that.
    *
    * The modal stays open when the visit is cancelled, and opens again when it fails.
+   *
+   * With `refresh: false`, the page shows as it is when it can, without loading again. This is
+   * often a callback, such as `onSuccess: close`, so it may also get anything else.
+   *
+   * @param {{ refresh?: boolean, visitOptions?: import('@inertiajs/core').VisitOptions }} options
    */
-  const close = () => {
+  const close = (options) => {
+    const { refresh = true, visitOptions = {} } = options ?? {}
     const current = modal()
 
     if (!current || isClosed()) {
@@ -192,10 +201,16 @@ export const createModalController = ({ router, progress, modal, render, show, a
     let hidden
 
     const visit = () => visitPageBehind(modal(), {
-      headers: { [HOLD_HEADER]: (request) => holdAnswer(request, () => hidden) },
+      ...visitOptions,
+      headers: {
+        ...visitOptions.headers,
+        [HOLD_HEADER]: (request) => holdAnswer(request, () => hidden, visitOptions.showProgress),
+        ...(!refresh && { [KEEP_HEADER]: true }),
+      },
       showProgress: false,
-      onCancelToken: ({ cancel }) => {
-        cancelClosing = cancel
+      onCancelToken: (token) => {
+        cancelClosing = token.cancel
+        visitOptions.onCancelToken?.(token)
       },
     })
 

@@ -18,6 +18,9 @@ const CLOSE_HEADER = 'X-Inertia-Modal-Close';
 // Holds back the answer to a visit until a modal has animated out. It does not leave the browser.
 const HOLD_HEADER = 'X-Inertia-Modal-Hold';
 
+// Has a modal close to the page behind it as it is. It does not leave the browser.
+const KEEP_HEADER = 'X-Inertia-Modal-Keep';
+
 // Tells where to load props of the page behind the modal from. It does not leave the browser.
 const BACKDROP_HEADER = 'X-Inertia-Modal-Backdrop';
 
@@ -539,6 +542,27 @@ const applyBackdrop = (currentPage, response, headers = {}) => {
   }
 
   return response
+};
+
+/**
+ * The page behind the modal as it is on the screen, as if the server answered with it. What did
+ * not load yet, such as deferred props, loads then.
+ */
+const pageBehind = (page) => {
+  const { component, version, encryptHistory, props } = page;
+  const { _modal, ...pageProps } = props;
+  const metadata = [...PAGE_METADATA, 'initialDeferredProps'].map((key) => [key, withoutModalPaths(page[key])]);
+
+  return {
+    component,
+    version,
+    encryptHistory,
+    ...Object.fromEntries(metadata),
+    deferredProps: withoutModalPaths(missingDeferredProps(page)),
+    // The errors are the ones of a form in the modal.
+    props: { ...pageProps, errors: {} },
+    url: backdropURL(page),
+  }
 };
 
 /**
@@ -1190,6 +1214,15 @@ const hasNewAssets = ({ headers }, { method, url }, page) => {
 };
 
 /**
+ * Whether a request loads props that the page already has again, such as after a change.
+ */
+const loadsAgain = (headers, { props }) => {
+  const names = headers['X-Inertia-Partial-Data']?.split(',');
+
+  return !names || names.some((name) => valueAt(props, name) !== undefined)
+};
+
+/**
  * Have the requests for props of the page behind a modal go to the URL of that page. They hold
  * it in a header, with anything else to know about the request, which does not leave the browser.
  *
@@ -1198,10 +1231,13 @@ const hasNewAssets = ({ headers }, { method, url }, page) => {
  * and does not take the response for one that leaves the modal.
  *
  * `onResponse()` gets every response, before Inertia does, with the headers of its request and
- * the page that was on the screen then.
+ * the page that was on the screen then. `backdropLoader` loads the page behind a modal.
  */
-const sendToPages = ({ http, page: currentPage, onResponse }) => {
+const sendToPages = ({ http, page: currentPage, backdropLoader, onResponse }) => {
   const client = http.getClient();
+
+  // How many requests load props of the page behind the modal again.
+  let reloads = 0;
 
   const read = (data, part) => {
     const page = currentPage();
@@ -1231,16 +1267,33 @@ const sendToPages = ({ http, page: currentPage, onResponse }) => {
     return stayAtModal(readLazily(response, () => read(data, part)), part.url)
   };
 
+  /**
+   * Close a modal to the page behind it, which only comes from the server when it has to. That
+   * also cancels the requests for props of the page, so those come along then.
+   */
+  const closeModal = async (config, keep) => {
+    const isWholePage = !config.headers['X-Inertia-Partial-Component'];
+
+    return isWholePage && await backdropLoader.canCloseTo(config.url, keep)
+      ? readLazily({ status: 200, headers: { 'x-inertia': 'true' } }, () => pageBehind(currentPage()))
+      : client.request(config)
+  };
+
   const send = async (config) => {
     const page = currentPage();
-    const { [HOLD_HEADER]: hold = (answer) => answer, ...headers } = config.headers ?? {};
+    const { [HOLD_HEADER]: hold = (answer) => answer, [KEEP_HEADER]: keep, ...headers } = config.headers ?? {};
 
     // Other requests of the app may go to another site, which may refuse a header it doesn't know.
     if (headers['X-Inertia']) {
       headers[VISIT_HEADER] = newKey();
     }
 
-    const response = await hold(client.request({ ...config, headers }));
+    if (config.method !== 'get') {
+      backdropLoader.outdate();
+    }
+
+    const request = { ...config, headers };
+    const response = await hold(headers[CLOSE_HEADER] ? closeModal(request, keep && reloads === 0) : client.request(request));
 
     // Older versions of Inertia still take the answer to a visit that was cancelled after it arrived.
     if (config.signal?.aborted) {
@@ -1274,6 +1327,10 @@ const sendToPages = ({ http, page: currentPage, onResponse }) => {
       return part.load((url) => load(url).catch((error) => error.response ?? Promise.reject(error)))
     }
 
+    const reloaded = loadsAgain(headers, currentPage()) ? 1 : 0;
+
+    reloads += reloaded;
+
     try {
       return receive(await load(part.url), part)
     } catch (error) {
@@ -1282,6 +1339,8 @@ const sendToPages = ({ http, page: currentPage, onResponse }) => {
       }
 
       throw error
+    } finally {
+      reloads -= reloaded;
     }
   };
 
@@ -1504,6 +1563,10 @@ const createBackdropLoader = ({ router, page: currentPage, onModalChange }) => {
     const { component, props } = currentPage();
     const request = { key, url, component, props, isDirect: isDirect(currentPage()), keepsState: true };
 
+    request.arrival = new Promise((resolve) => {
+      request.arrive = resolve;
+    });
+
     // Only the request goes to the page. For Inertia, this visit stays at the URL of the modal,
     // so it keeps the history entry, and is cancelled when the user leaves the modal.
     router.visit(window.location.href, {
@@ -1549,6 +1612,7 @@ const createBackdropLoader = ({ router, page: currentPage, onModalChange }) => {
             }
 
             finish(request);
+            request.arrive(false);
 
             return new Promise(() => {})
           },
@@ -1570,6 +1634,8 @@ const createBackdropLoader = ({ router, page: currentPage, onModalChange }) => {
         finish(request);
       },
       onFinish: ({ cancelled, interrupted }) => {
+        request.arrive(request.arrivedComponent && !cancelled && !interrupted);
+
         if (!request.isDirect && !cancelled && !interrupted && isWaitingFor(request)) {
           return forgetRefresh()
         }
@@ -1618,6 +1684,24 @@ const createBackdropLoader = ({ router, page: currentPage, onModalChange }) => {
      * Whether the visit loads the page behind the modal.
      */
     isLoading: (visit) => Boolean(visit.headers[BACKDROP_HEADER]?.load),
+
+    /**
+     * Whether the modal can close to the page of the URL without loading that again. This waits
+     * for the page when it is on its way, which may be another one after a redirect. When it is
+     * there already, `keep` tells whether it may show as it is.
+     */
+    canCloseTo: async (url, keep) => {
+      const isThere = loading
+        ? isSameURL(url, loading.url) && await loading.arrival
+        : keep && isSameURL(url, backdropURL(currentPage()));
+
+      return isThere && !needsPage(currentPage())
+    },
+
+    /**
+     * Tell that the page that is on its way may miss a change, such as by a form in the modal.
+     */
+    outdate: () => loading?.arrive(false),
   }
 };
 
@@ -2593,7 +2677,7 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
     return response
   };
 
-  sendToPages({ http, page: currentPage, onResponse });
+  sendToPages({ http, page: currentPage, backdropLoader, onResponse });
   setOpener({ router, page: currentPage });
 
   router.on('beforeUpdate', ({ detail: { page: nextPage } }) => {
@@ -2848,6 +2932,9 @@ const createModalController = ({ router, progress, modal, render, show, afterRen
     const current = modal();
 
     if (!current?.component) {
+      // The user may go back to a modal that stayed in the browser history.
+      closedKey = undefined;
+
       return hide()
     }
 
@@ -2928,7 +3015,7 @@ const createModalController = ({ router, progress, modal, render, show, afterRen
    * Hold back the answer to a request until the modal is hidden. The progress bar of Inertia only
    * shows when the answer takes longer than that.
    */
-  const holdAnswer = async (request, hidden) => {
+  const holdAnswer = async (request, hidden, showProgress = true) => {
     let isAnswered = false;
     const answered = () => {
       isAnswered = true;
@@ -2940,7 +3027,7 @@ const createModalController = ({ router, progress, modal, render, show, afterRen
     await null;
     await hidden();
 
-    if (!isAnswered) {
+    if (!isAnswered && showProgress) {
       progress.reveal(true);
     }
 
@@ -2951,8 +3038,14 @@ const createModalController = ({ router, progress, modal, render, show, afterRen
    * Close the modal. The page behind it loads while the modal animates out, and shows after that.
    *
    * The modal stays open when the visit is cancelled, and opens again when it fails.
+   *
+   * With `refresh: false`, the page shows as it is when it can, without loading again. This is
+   * often a callback, such as `onSuccess: close`, so it may also get anything else.
+   *
+   * @param {{ refresh?: boolean, visitOptions?: import('@inertiajs/core').VisitOptions }} options
    */
-  const close = () => {
+  const close = (options) => {
+    const { refresh = true, visitOptions = {} } = options ?? {};
     const current = modal();
 
     if (!current || isClosed()) {
@@ -2962,10 +3055,16 @@ const createModalController = ({ router, progress, modal, render, show, afterRen
     let hidden;
 
     const visit = () => visitPageBehind(modal(), {
-      headers: { [HOLD_HEADER]: (request) => holdAnswer(request, () => hidden) },
+      ...visitOptions,
+      headers: {
+        ...visitOptions.headers,
+        [HOLD_HEADER]: (request) => holdAnswer(request, () => hidden, visitOptions.showProgress),
+        ...(!refresh && { [KEEP_HEADER]: true }),
+      },
       showProgress: false,
-      onCancelToken: ({ cancel }) => {
-        cancelClosing = cancel;
+      onCancelToken: (token) => {
+        cancelClosing = token.cancel;
+        visitOptions.onCancelToken?.(token);
       },
     });
 

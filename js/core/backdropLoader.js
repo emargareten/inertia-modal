@@ -224,6 +224,10 @@ export const createBackdropLoader = ({ router, page: currentPage, onModalChange 
     const { component, props } = currentPage()
     const request = { key, url, component, props, isDirect: isDirect(currentPage()), keepsState: true }
 
+    request.arrival = new Promise((resolve) => {
+      request.arrive = resolve
+    })
+
     // Only the request goes to the page. For Inertia, this visit stays at the URL of the modal,
     // so it keeps the history entry, and is cancelled when the user leaves the modal.
     router.visit(window.location.href, {
@@ -269,6 +273,7 @@ export const createBackdropLoader = ({ router, page: currentPage, onModalChange 
             }
 
             finish(request)
+            request.arrive(false)
 
             return new Promise(() => {})
           },
@@ -290,6 +295,8 @@ export const createBackdropLoader = ({ router, page: currentPage, onModalChange 
         finish(request)
       },
       onFinish: ({ cancelled, interrupted }) => {
+        request.arrive(request.arrivedComponent && !cancelled && !interrupted)
+
         if (!request.isDirect && !cancelled && !interrupted && isWaitingFor(request)) {
           return forgetRefresh()
         }
@@ -338,5 +345,23 @@ export const createBackdropLoader = ({ router, page: currentPage, onModalChange 
      * Whether the visit loads the page behind the modal.
      */
     isLoading: (visit) => Boolean(visit.headers[BACKDROP_HEADER]?.load),
+
+    /**
+     * Whether the modal can close to the page of the URL without loading that again. This waits
+     * for the page when it is on its way, which may be another one after a redirect. When it is
+     * there already, `keep` tells whether it may show as it is.
+     */
+    canCloseTo: async (url, keep) => {
+      const isThere = loading
+        ? isSameURL(url, loading.url) && await loading.arrival
+        : keep && isSameURL(url, backdropURL(currentPage()))
+
+      return isThere && !needsPage(currentPage())
+    },
+
+    /**
+     * Tell that the page that is on its way may miss a change, such as by a form in the modal.
+     */
+    outdate: () => loading?.arrive(false),
   }
 }

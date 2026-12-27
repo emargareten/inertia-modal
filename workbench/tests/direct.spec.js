@@ -43,8 +43,15 @@ test('the form of a modal can be sent before the page behind it arrives', async 
 
 test('a modal can close before the page behind it arrives', async ({ page }) => {
   const list = await holdBack(page, isList)
+  const requests = []
 
   await page.goto('/people')
+  page.on('request', (request) => {
+    // The list loads its deferred props as well.
+    if (isList(new URL(request.url()), request) && !('x-inertia-partial-data' in request.headers())) {
+      requests.push(request.url())
+    }
+  })
   await page.goto('/tasks/45')
   await list.requested
   await closeTask(page)
@@ -53,6 +60,7 @@ test('a modal can close before the page behind it arrives', async ({ page }) => 
   await expect(taskList(page)).toHaveCount(15)
   await expect(taskPanel(page)).toHaveCount(0)
   await expect(page).toHaveURL('/tasks')
+  expect(requests).toHaveLength(1)
 
   await page.goBack()
   await expect(page).toHaveURL('/people')

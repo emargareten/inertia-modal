@@ -101,7 +101,7 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
     return response
   }
 
-  sendToPages({ http, page: currentPage, onResponse })
+  sendToPages({ http, page: currentPage, backdropLoader, onResponse })
   setOpener({ router, page: currentPage })
 
   router.on('beforeUpdate', ({ detail: { page: nextPage } }) => {

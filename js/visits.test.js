@@ -305,6 +305,10 @@ test('closing can keep the modal in the history', async () => {
   await close({ replace: false })
 
   assert.deepEqual(tab.urls, [home, list, item, list])
+
+  await tab.go(-1)
+  await settle()
+  assert.equal(useModal().show.value, true)
 })
 
 test('a modal that was not opened from its close URL is replaced', async () => {
@@ -580,6 +584,117 @@ describe('close()', () => {
     await finishAnimation()
     assert.equal(tab.url, task)
     assert.equal(useModal().show.value, true)
+  })
+
+  test('refresh: false shows the page as it is, without a request', async () => {
+    server.respond = (request) => partialModalPage(request, {
+      props: { errors: { name: 'Required' }, _modal: { component: 'Dialog', baseUrl: base, props: {} } },
+    })
+    await visit(item, { method: 'put', preserveState: true })
+    router.replaceProp('items', [1, 2])
+    await settle()
+    server.requests.length = 0
+
+    const opened = tab.position
+    const mounted = await countMounts(async () => {
+      useModal().close({ refresh: false })
+      assert.equal(useModal().show.value, false)
+      assert.equal(tab.url, item)
+      await until(() => tab.url === list)
+      await settle()
+    })
+
+    assert.equal(server.requests.length, 0)
+    assert.equal(mounted, 0)
+    assert.equal(tab.position, opened - 1)
+    assert.deepEqual(currentPage().props, { items: [1, 2], errors: {}, _modal: null })
+  })
+
+  test('refresh: false loads what it can not show yet', async () => {
+    const closes = async (url) => {
+      server.requests.length = 0
+      useModal().close({ refresh: false })
+      await until(() => tab.url === url)
+      await settle()
+
+      return server.requests.map((request) => relative(request.url))
+    }
+
+    // Only the URL of the modal beneath is known.
+    await visit(task, { headers: returnHere })
+    assert.deepEqual(await closes(item), ['/items/1'])
+
+    server.respond = (request) => request.url === list ? listPage(list, { deferredProps: { default: ['stats'] } }) : modalPage(request)
+    await visit(home)
+    router.visit(list)
+    await until(() => tab.url === list)
+    server.respond = (request) => request.url === list ? UNANSWERED : modalPage(request)
+    await visit(item)
+    assert.deepEqual(await closes(list), ['/items?status=open'])
+    assert.equal(server.requests[0].headers['x-inertia-partial-data'], 'stats')
+  })
+
+  test('refresh: false does not miss what the modal loads again', async () => {
+    const reloads = {
+      'a reload of the page': () => {
+        router.reload({ only: ['items'] })
+        useModal().close({ refresh: false })
+      },
+      'a form that asks for it': () => {
+        router.put(item, {}, { only: ['_modal', 'items'], onSuccess: () => useModal().close({ refresh: false }) })
+      },
+    }
+
+    for (const [name, reload] of Object.entries(reloads)) {
+      await visit(item)
+      server.respond = (request) => {
+        if (request.url !== list) {
+          return partialModalPage(request)
+        }
+
+        // Closing cancels the slow request for only the items.
+        return request.headers['x-inertia-partial-data'] ? UNANSWERED : listPage(list, { props: { errors: {}, items: [name] } })
+      }
+      reload()
+      await until(() => tab.url === list)
+      await settle()
+
+      assert.deepEqual(currentPage().props.items, [name])
+      server.respond = respond
+    }
+  })
+
+  test('passes the visit options on', async () => {
+    const called = []
+
+    useModal().close({
+      visitOptions: {
+        replace: false,
+        headers: { 'X-Test': 'yes' },
+        onCancelToken: () => called.push('token'),
+        onSuccess: () => called.push('success'),
+      },
+    })
+    await until(() => called.includes('success'))
+
+    assert.deepEqual(called, ['token', 'success'])
+    assert.equal(server.requests[0].headers['x-test'], 'yes')
+
+    await tab.go(-1)
+    await settle()
+    assert.equal(tab.url, item)
+    assert.equal(useModal().show.value, true)
+  })
+
+  test('ignores what a callback passes', async () => {
+    for (const value of [currentPage(), false, null, 'close']) {
+      await visit(item)
+      server.requests.length = 0
+      useModal().close(value)
+      await until(() => tab.url === list)
+      await settle()
+      assert.equal(server.requests.length, 1)
+    }
   })
 
   test('going back during the animation goes on', async () => {

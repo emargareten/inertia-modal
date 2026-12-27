@@ -35,7 +35,12 @@ export function openModal(url: Parameters<typeof router.visit>[0], component: st
 export function useModal(): {
     show: boolean
     props: Record<string, unknown> | undefined
-    close: () => void
+    /** `refresh: false` shows the page behind the modal as it is, without loading it again. */
+    close: {
+        (options?: { refresh?: boolean, visitOptions?: Parameters<typeof router.visit>[1] }): void
+        /** As a callback, such as `onSuccess: close`. */
+        (value: unknown): void
+    }
     leave: (options?: Parameters<typeof router.visit>[1]) => void
 }
 

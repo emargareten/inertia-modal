@@ -200,7 +200,7 @@ This is just an example. You can use any other dialog, or write your own, with w
 
 - `show`: whether the modal should be visible
 - `close()`: closes the modal, and goes back to the page that it was opened from
-- `leave()`: does the same without an animation, and takes options
+- `leave()`: does the same without an animation
 - `props`: the props of the modal
 
 In Vue, `show` and `props` are refs. The rest of the examples use Vue, but everything is the same in React, with imports from `inertia-modal/react`.
@@ -209,13 +209,16 @@ In Vue, `show` and `props` are refs. The rest of the examples use Vue, but every
 
 `close()` sets `show` to `false`, and waits until the modal has animated out. Meanwhile, it loads the new props of the page that the modal was opened from. When the modal was opened directly, such as from a shared link, it goes to the base URL.
 
-`leave()` removes the modal at once. You can pass the [visit options](https://inertiajs.com/manual-visits) of Inertia:
+When nothing changed, such as for a "Cancel" button, you can show the page as it is, without loading it again. You can also pass the [visit options](https://inertiajs.com/manual-visits) of Inertia:
 
 ```js
-leave({ onSuccess: () => console.log('Closed') })
+close({ refresh: false })
+close({ visitOptions: { onSuccess: () => console.log('Closed') } })
 ```
 
-Since it takes these options, call it yourself in a callback, such as `onSuccess: () => leave()`, instead of passing `leave`.
+With `refresh: false`, the shared props stay the ones that came with the modal. Leave it out when they differ by page, such as breadcrumbs.
+
+`leave()` removes the modal at once, and takes the visit options directly. Call it yourself in a callback, such as `onSuccess: () => leave()`, instead of passing `leave`.
 
 A closed modal is also gone from the browser history, so the back button doesn't open it again, unless you [keep it there](#keeping-a-closed-modal-in-the-browser-history).
 
@@ -308,7 +311,7 @@ const total = computed(() => props.users.length) // is updated
 To mount the page again, turn off `preserveState`:
 
 ```js
-leave({ preserveState: false })
+close({ visitOptions: { preserveState: false } })
 ```
 
 Lists with `<InfiniteScroll>` stay complete: the package also loads the other pages of the list again.
@@ -473,7 +476,7 @@ router.delete(`/users/${props.user.id}`, { replace: true }) // takes the modal o
 Pass `replace: false`, and the back button opens the modal again:
 
 ```js
-leave({ replace: false })
+close({ visitOptions: { replace: false } })
 ```
 
 Older browsers without the [Navigation API](https://developer.mozilla.org/en-US/docs/Web/API/Navigation_API) always keep it.
@@ -493,7 +496,7 @@ Props of the page load from its own URL, through its own route and middleware.
 
 ### Mounting the page again in other visits
 
-Only `leave()` accepts `preserveState: false`. In a link or another visit that opens or closes a modal, a plain `false` is the same as not passing the option, so pass a callback instead:
+Only `close()` and `leave()` accept `preserveState: false`. In a link or another visit that opens or closes a modal, a plain `false` is the same as not passing the option, so pass a callback instead:
 
 ```vue
 <Link href="/users/1" :preserve-state="() => false">Open user</Link>
