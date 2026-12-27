@@ -226,6 +226,8 @@ With `only: [modalData()]`, the same modal stays on the screen until it closes. 
 
 When validation fails, the modal stays open and the form gets the errors. Data from `Inertia::flash()` always arrives as well.
 
+If the form redirects to a page instead of the modal, such as the new record, add `replace: true`. Otherwise, the back button opens the modal again.
+
 ### Deleting what the modal shows
 
 After deleting it, there is no modal to go back to, so close it from the server:

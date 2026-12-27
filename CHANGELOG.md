@@ -4,6 +4,10 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v5.2.0...HEAD)
 
+### Fixed
+
+- `close({ refresh: false })` no longer loads the page behind the modal again when the `visitOptions` have `only`, `except` or `reset`.
+
 ## [v5.2.0](https://github.com/emargareten/inertia-modal/compare/v5.1.0...v5.2.0) - 2026-12-27
 
 ### Added
