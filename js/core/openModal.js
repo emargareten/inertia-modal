@@ -1,6 +1,7 @@
 import { applyBackdrop, backdropURL, takeNewModal } from './backdrop.js'
 import { whileClosing } from './modalHistory.js'
 import { newKey } from './modalKey.js'
+import { forgetModalState } from './rememberedState.js'
 import { withoutOrigin } from './url.js'
 
 let context
@@ -34,7 +35,14 @@ export const openModal = (url, component, { props = {}, headers = {} } = {}) => 
   const { router, page: currentPage } = context
   const visit = {
     preserveScroll: true,
-    preserveState: true,
+    // Inertia asks this with the page that it is about to show, which has these options as well.
+    // The history of the browser can't store a function.
+    preserveState: (nextPage) => {
+      delete nextPage.preserveState
+      forgetModalState(currentPage(), nextPage)
+
+      return true
+    },
     // Inertia calls this before it reads the rest, once earlier changes to the page are done.
     props: () => {
       const page = currentPage()

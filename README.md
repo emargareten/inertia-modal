@@ -5,51 +5,45 @@
 [![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/emargareten/inertia-modal/fix-php-code-style-issues.yml?branch=master&label=code%20style&style=flat-square)](https://github.com/emargareten/inertia-modal/actions?query=workflow%3A"Fix+PHP+code+style+issues"+branch%3Amaster)
 [![Total Downloads](https://img.shields.io/packagist/dt/emargareten/inertia-modal.svg?style=flat-square)](https://packagist.org/packages/emargareten/inertia-modal)
 
-Show a page of your Laravel and Inertia app in a modal, on top of the page that the user is on, with its own route, controller and URL. For Vue and React.
+Modals for Laravel and Inertia that work like pages. Each one has its own route, controller and URL, and opens on top of the page that the user is on. For Vue and React.
 
-Link to it like to any other page:
-
-```vue
-<Link href="/users/1">Ann</Link>
-```
-
-Return `Inertia::modal()` instead of `Inertia::render()` from its controller:
+Return `Inertia::modal()` from a controller:
 
 ```php
 return Inertia::modal('Users/Show', ['user' => $user])->baseUrl('/users');
 ```
 
-And show it in [a dialog of your choice](#the-component), such as the one of shadcn.
+And link to it like to any other page:
 
-## Features
+```vue
+<Link href="/users/1">Ann</Link>
+```
 
-- **There is little to learn.** Modals open with Inertia's own `<Link>` and `router.visit()`. Forms, prefetching, deferred props, partial reloads, polling and infinite scroll keep working, in the modal and in the page behind it.
-- **The page behind stays as it is.** It keeps its data, scroll position and state when a modal opens, and gets fresh props when the modal closes.
-- **Every modal has a URL.** You can share it, refresh it or open it in a new tab, and the modal shows with its page behind it. After a refresh, that is the same page as before.
-- **Modals can open from other modals**, and return to them.
-- **The back button works as expected.** A modal that was closed doesn't open again.
-- **You bring your own design.** Use your own markup or any component library, such as Headless UI or shadcn.
-- **It's small.** About 10 KB of JavaScript (gzipped), with TypeScript types and without other packages.
-- **Modals are easy to test**, with `assertModal()` and `assertModalProps()`.
+## Why Inertia Modal?
 
-The [example app](#example-app) is a small task tracker that uses most of this, in Vue and in React.
+- Every modal has a URL that you can share, refresh and open in a new tab
+- The page behind it keeps its scroll position and state
+- That page gets fresh data when the modal closes
+- Forms, partial reloads, deferred props, polling and infinite scroll work as usual
+- Modals can open other modals, and return to them
+- The back button doesn't bring back a closed modal
+- You can use any dialog, from shadcn, Headless UI or your own markup
+- It adds only about 12 KB of JavaScript (gzipped)
+- TypeScript types and test helpers are included
 
-## Requirements
-
-- PHP 8.2+ and Laravel 12 or 13
-- Inertia v3 with Vue 3 or React 19. React needs `@inertiajs/react` 3.12 or newer.
-
-Upgrading from v4? Follow the [upgrade guide](UPGRADE.md).
+See it all at work in the [example app](#example-app).
 
 ## Installation
 
-Install the package with Composer, which includes the frontend code:
+You need PHP 8.2 or newer, Laravel 12 or 13, and Inertia v3 with Vue 3 or React 19. React needs `@inertiajs/react` 3.12 or newer. Upgrading from an older version? Follow the [upgrade guide](UPGRADE.md).
+
+**1. Install the package.** This includes the frontend code:
 
 ```bash
 composer require emargareten/inertia-modal
 ```
 
-Add an alias for the frontend code to `vite.config.js`:
+**2. Add an alias** to `vite.config.js`:
 
 ```js
 export default defineConfig({
@@ -62,23 +56,15 @@ export default defineConfig({
 })
 ```
 
-With TypeScript, add it to `tsconfig.json` as well:
+With TypeScript, add it to the `paths` in `tsconfig.json` as well:
 
 ```json
-{
-  "compilerOptions": {
-    "paths": {
-      "inertia-modal/*": ["./vendor/emargareten/inertia-modal/*"]
-    }
-  }
-}
+"inertia-modal/*": ["./vendor/emargareten/inertia-modal/*"]
 ```
 
-Then set it up in the file that calls `createInertiaApp()`. If you use server-side rendering, do the same in your SSR entry, such as `ssr.js`.
+**3. Set it up** where you call `createInertiaApp()`. If you have a separate file for server-side rendering, such as `ssr.js` or `ssr.tsx`, do the same there.
 
-### Vue
-
-Add the `modal` plugin in `withApp`:
+In Vue:
 
 ```js
 import { modal } from 'inertia-modal/vue'
@@ -91,9 +77,7 @@ createInertiaApp({
 })
 ```
 
-### React
-
-Pass the app through `setupModal()` in `withApp`:
+In React:
 
 ```jsx
 import { setupModal } from 'inertia-modal/react'
@@ -111,7 +95,7 @@ If you render more around the app, pass only the app itself: `<TooltipProvider>{
 <details>
 <summary>If your app has a <code>setup</code> callback</summary>
 
-Inertia ignores `withApp` then, so set it up in that callback instead. In Vue:
+Inertia ignores `withApp` then, so use that callback instead. In Vue:
 
 ```js
 setup({ el, App, props, plugin }) {
@@ -132,9 +116,7 @@ setup({ el, App, props }) {
 
 </details>
 
-## Usage
-
-A modal works like any Inertia page: it has a regular route, a controller, and a component next to your pages. You link to it like to a page as well, and don't need `preserve-scroll` or `preserve-state` for that. Your layout isn't applied to it.
+## Creating a modal
 
 ### The controller
 
@@ -150,11 +132,11 @@ public function show(User $user): Modal
 }
 ```
 
-`baseUrl()` sets the page to show behind the modal when its URL is opened directly. Every modal needs one. For a named route or a controller action, there are two shortcuts: `baseRoute('users.index')` and `baseAction([UserController::class, 'index'])`.
+Every modal needs a base URL. It's the page to show behind the modal when someone opens the modal's URL directly, such as from a shared link. You can also use `baseRoute('users.index')` or `baseAction([UserController::class, 'index'])`.
 
 ### The component
 
-Show the content in a dialog, such as the one of [shadcn-vue](https://www.shadcn-vue.com/docs/components/dialog):
+Put the component next to your pages, and show its content in a dialog. In Vue, with [shadcn-vue](https://www.shadcn-vue.com/docs/components/dialog):
 
 ```vue
 <script setup>
@@ -176,7 +158,7 @@ const { show, close } = useModal()
 </template>
 ```
 
-Or in React, with [shadcn](https://ui.shadcn.com/docs/components/dialog):
+In React, with [shadcn](https://ui.shadcn.com/docs/components/dialog):
 
 ```jsx
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -196,54 +178,83 @@ export default function Show({ user }) {
 }
 ```
 
-This is just an example. You can use any other dialog, or write your own, with what `useModal()` gives you:
+Any other dialog works too, with what `useModal()` gives you:
 
 - `show`: whether the modal should be visible
-- `close()`: closes the modal, and goes back to the page that it was opened from
+- `close()`: closes the modal, and goes back to the page behind it
 - `leave()`: does the same without an animation
 - `props`: the props of the modal
 
-In Vue, `show` and `props` are refs. The rest of the examples use Vue, but everything is the same in React, with imports from `inertia-modal/react`.
+In Vue, `show` and `props` are refs. The other examples are in Vue, but everything works the same in React, with imports from `inertia-modal/react`.
+
+### The link
+
+Link to the modal like to any page. You don't need `preserve-scroll` or `preserve-state` for that:
+
+```vue
+<Link href="/users/1">Ann</Link>
+```
+
+## Using modals
 
 ### Closing a modal
 
-`close()` sets `show` to `false`, and waits until the modal has animated out. Meanwhile, it loads the new props of the page that the modal was opened from. When the modal was opened directly, such as from a shared link, it goes to the base URL.
-
-When nothing changed, such as for a "Cancel" button, you can show the page as it is, without loading it again. You can also pass the [visit options](https://inertiajs.com/manual-visits) of Inertia:
+`close()` hides the modal and loads fresh props for the page behind it. For a "Cancel" button, where nothing changed, you can skip loading them:
 
 ```js
 close({ refresh: false })
-close({ visitOptions: { onSuccess: () => console.log('Closed') } })
 ```
 
-With `refresh: false`, the shared props stay the ones that came with the modal. Leave it out when they differ by page, such as breadcrumbs.
+### Submitting a form
 
-`leave()` removes the modal at once, and takes the visit options directly. Call it yourself in a callback, such as `onSuccess: () => leave()`, instead of passing `leave`.
+Redirect back to the modal in your controller, such as with `back()`, and close the modal when the form succeeds:
 
-A closed modal is also gone from the browser history, so the back button doesn't open it again, unless you [keep it there](#keeping-a-closed-modal-in-the-browser-history).
+```js
+import { useForm } from '@inertiajs/vue3'
+import { modalData, useModal } from 'inertia-modal/vue'
+
+const { close } = useModal()
+const form = useForm({ name: '' })
+
+const submit = () => form.post('/users', {
+  only: [modalData()],
+  onSuccess: close,
+})
+```
+
+With `only: [modalData()]`, the same modal stays on the screen until it closes. Without it, the redirect opens the modal again from scratch. If you need shared props as well, name them too: `only: [modalData(), 'notifications']`.
+
+When validation fails, the modal stays open and the form gets the errors. Data from `Inertia::flash()` always arrives as well.
+
+### Deleting what the modal shows
+
+After deleting it, there is no modal to go back to, so close it from the server:
+
+```php
+use Emargareten\InertiaModal\Modal;
+
+public function destroy(User $user)
+{
+    $user->delete();
+
+    return Modal::close();
+}
+```
+
+This works for any request other than `GET`. Without an open modal, it redirects back, or to the URL that you pass: `Modal::close('/users')`.
 
 ### Modal props
 
-Modal props support everything that [Inertia props](https://inertiajs.com/responses) do, including dot notation:
+Modal props can do everything that [Inertia props](https://inertiajs.com/responses) can, and you can add more with `->with()`:
 
 ```php
 return Inertia::modal('Users/Show', [
     'user' => $user,
-    'filters.search' => request('search'),
     'stats' => Inertia::defer(fn () => $user->stats()),
-    'comments' => Inertia::merge($user->comments()->latest()->get())->matchOn('id'),
 ])->baseUrl('/users');
 ```
 
-You can add more with `->with('user', $user)` or `->with(['user' => $user])`.
-
 In `only`, `except` and components such as `<Deferred>`, wrap the names of modal props in `modalData()`:
-
-```js
-import { modalData } from 'inertia-modal/vue'
-
-router.reload({ only: [modalData('stats')] })
-```
 
 ```vue
 <Deferred :data="modalData('stats')">
@@ -252,101 +263,66 @@ router.reload({ only: [modalData('stats')] })
 </Deferred>
 ```
 
-This gives `'_modal.props.stats'`, since the modal is a prop of the page with the name `_modal`. It also takes a list, and without a name, it stands for all props of the modal.
-
-A modal keeps its state when it is reloaded, such as the input of a form.
-
-### Submitting a form
-
-Redirect back to the modal, such as with `back()`, and close it when the form succeeds:
-
-```vue
-<script setup>
-import { useForm } from '@inertiajs/vue3'
-import { modalData, useModal } from 'inertia-modal/vue'
-
-const props = defineProps({ user: Object })
-
-const { close } = useModal()
-const form = useForm({ name: props.user.name })
-
-const submit = () => form.put(`/users/${props.user.id}`, {
-  only: [modalData()],
-  onSuccess: close,
-})
-</script>
+```js
+router.reload({ only: [modalData('stats')] })
 ```
 
-The modal stays open when the validation fails.
-
-With `only: [modalData()]`, the response just updates the props of the modal, so it stays mounted and can animate out. Without it, the redirect opens the modal again from scratch. Add the shared props that you need, such as `only: [modalData(), 'notifications']`. Validation errors and data from `Inertia::flash()` are always included.
-
-The server can also [close the modal](#closing-a-modal-from-the-server), such as after deleting what it shows.
+A modal keeps its state when it reloads, such as the input of a form.
 
 ### Opening a modal from another modal
 
-By default, a new modal replaces the one on the screen, and closing it leads to the page beneath both. To return to the previous modal instead, add the `X-Inertia-Modal-Return` header:
+A new modal replaces the one on the screen. To return to the previous modal when the new one closes, add this header:
 
 ```vue
 <Link href="/tasks/5" :headers="{ 'X-Inertia-Modal-Return': 'true' }">Open task</Link>
 ```
 
-```js
-router.visit('/tasks/5', { headers: { 'X-Inertia-Modal-Return': 'true' } })
+### Opening a modal after logging in
+
+When someone who isn't logged in opens the URL of a modal, have your login redirect show it over its base page:
+
+```php
+return redirect()->intended('/dashboard')->withBasePage();
 ```
 
-You can open any number of modals this way. Each one closes to the modal it was opened from, and the first one to its page. A link to a modal that is already open underneath leads back to it, without the ones above it.
+Without `withBasePage()`, it opens over the login page.
 
 ## The page behind a modal
 
-### Staying up to date
+### Keeping it up to date
 
-When a modal closes, the page behind it gets fresh props, but it isn't mounted again. Values that you copied from the props once stay as they were:
+The page gets fresh props when a modal closes, but it isn't mounted again. Use computed values instead of copies:
 
 ```js
-const total = ref(props.users.length) // stays the same after closing a modal
+const total = ref(props.users.length) // stays the same
 const total = computed(() => props.users.length) // is updated
 ```
 
-To mount the page again, turn off `preserveState`:
+A list with `<InfiniteScroll>` keeps all the pages that the user has loaded.
 
-```js
-close({ visitOptions: { preserveState: false } })
-```
+### Reloading its props
 
-Lists with `<InfiniteScroll>` stay complete: the package also loads the other pages of the list again.
-
-### Loading its props while a modal is open
-
-Partial reloads, deferred props and infinite scroll of the page behind keep working while a modal is open:
+`router.reload()` works while a modal is open. Name the props of the page, or it reloads the modal:
 
 ```js
 router.reload({ only: ['users'] })
 router.reload({ only: ['users'], data: { search: 'Ann' } })
+usePoll(5000, { only: ['users'] })
 ```
 
-Use `router.reload()` for this, also when the page loads data as it mounts. A visit to the URL of the page, such as `router.get('/users', { search: 'Ann' })`, goes to that page and closes the modal.
+### Getting its URL
 
-To clear a filter, send an empty value, such as `search: ''`, instead of `undefined`. The filter stays out of the address bar, unless the URL of the modal has the same parameter. Closing the modal leads to the page with that filter.
-
-Without `only` or `except`, `router.reload()` and `usePoll()` just reload the modal while it is open. To keep the page behind it polling, name its props: `usePoll(5000, { only: ['users'] })`.
-
-### Its own URL
-
-While a modal is open, `usePage().url` and the address bar have the URL of the modal. `usePageUrl()` gives the page its own URL, such as for the tab that it starts on after a refresh, or for the active item of a menu in the layout:
+`usePage().url` is the URL of the modal while one is open. Use `usePageUrl()` for the URL of the page itself, such as for the active item of a menu:
 
 ```js
 import { usePageUrl } from 'inertia-modal/vue'
 
-const url = usePageUrl() // a ref with '/users?tab=roles'
-const isActive = (href) => url.value.startsWith(href)
+const url = usePageUrl() // '/users?tab=roles', as a ref in Vue
 ```
 
-In React, it's a plain string. Without a modal, it's the same as `usePage().url`.
+### Loading it again when a modal opens
 
-### Refreshing it when a modal opens
-
-Call `refreshPage()` when opening the modal changes something on the page behind it, such as marking a message as read. The page then loads again once the modal is on the screen:
+Use `refreshPage()` when opening the modal changes something on the page, such as marking a message as read:
 
 ```php
 return Inertia::modal('Messages/Show', ['message' => $message])
@@ -354,20 +330,12 @@ return Inertia::modal('Messages/Show', ['message' => $message])
     ->refreshPage();
 ```
 
-## Opening a modal directly
-
-When a modal URL is opened directly, such as from a shared link, the modal shows first. The browser then loads the base URL and shows that page behind the modal.
-
-After a refresh, the modal keeps the page that was behind it, and closes to the same page or modal as before.
-
-See [the details](#details-of-direct-opens) for logins, redirects, errors, flash data and titles.
-
 ## Using your layout's providers
 
-Modals render after the page, outside its layout, so they don't get what the layout provides, such as the settings of a component library. Move those providers into a component of their own, use it in your layout, and pass it as the `wrapper` of the modals:
+Modals render outside your layout. If they need something that the layout provides, such as the settings of a component library, move those providers into a component of their own:
 
 ```vue
-<!-- Components/AppProviders.vue -->
+<!-- Components/Providers.vue -->
 <script setup>
 import { ConfigProvider, TooltipProvider } from 'reka-ui'
 </script>
@@ -381,61 +349,54 @@ import { ConfigProvider, TooltipProvider } from 'reka-ui'
 </template>
 ```
 
+Use it in your layout, and pass it as the `wrapper` of the modals. In React, it gets them as `children`:
+
 ```js
-app.use(modal, { wrapper: AppProviders })
+app.use(modal, { wrapper: Providers }) // Vue
+setupModal(app, { wrapper: Providers }) // React
 ```
 
-In React, the component gets the modals as `children`:
+Don't put a toaster in the wrapper, or every message shows twice. Providers around Inertia's `App` itself reach modals without a wrapper.
 
-```jsx
-// Components/AppProviders.jsx
-import { Direction, Tooltip } from 'radix-ui'
+A `<Teleport>` or portal in a modal needs a target outside the layout as well, such as `body`.
 
-export default function AppProviders({ children }) {
-  return (
-    <Direction.Provider dir="rtl">
-      <Tooltip.Provider>{children}</Tooltip.Provider>
-    </Direction.Provider>
-  )
-}
-```
-
-```jsx
-setupModal(app, { wrapper: AppProviders })
-```
-
-Providers around Inertia's `App` itself reach modals without a wrapper. Don't put a toaster in the wrapper as well, or every message shows twice.
-
-If you use a `<Teleport>` or a portal, its target has to be outside the layout, such as `body`. The layout isn't there yet when a modal is opened directly.
-
-## Testing your modals
-
-`assertModal()` asserts that a response shows a modal. You can pass the component and the base URL that you expect:
-
-```php
-$this->get(route('users.show', $user))->assertModal();
-$this->get(route('users.show', $user))->assertModal('Users/Show', '/users');
-```
-
-`assertModalProps()` asserts its props, with Laravel's [fluent JSON assertions](https://laravel.com/docs/http-tests#fluent-json-testing). It doesn't fail for props that you don't mention:
+## Testing
 
 ```php
 use Illuminate\Testing\Fluent\AssertableJson;
 
-$this->get(route('users.show', $user))
+$this->get('/users/1')
+    ->assertModal('Users/Show', '/users') // the component and the base URL are optional
     ->assertModalProps(fn (AssertableJson $props) => $props
-        ->where('user.id', $user->id)
-        ->has('comments', 3)
+        ->where('user.id', 1)
         ->missing('stats')); // a deferred prop
 ```
 
-To test the page behind a modal, request its own URL.
+The props use Laravel's [fluent JSON assertions](https://laravel.com/docs/http-tests#fluent-json-testing), but don't fail for props that you don't mention. To test the page behind a modal, request its own URL.
 
 ## Advanced
 
-### Always showing the base page
+<details>
+<summary>Opening a modal without a request</summary>
 
-Pass `base: true` to `refreshPage()` to show the base page behind the modal, no matter where it was opened from. The modal then also closes to that page:
+A modal that needs nothing from the server, such as a create form, can open right away:
+
+```js
+import { openModal } from 'inertia-modal/vue' // or 'inertia-modal/react'
+
+openModal('/users/create', 'Users/Create')
+openModal('/users/create', 'Users/Create', { props: { role: 'editor' } })
+openModal(UserController.create(), 'Users/Create') // with Laravel Wayfinder
+```
+
+It still needs its normal route with the same props, for when the user refreshes the page.
+
+</details>
+
+<details>
+<summary>Always showing the base page</summary>
+
+With `base: true`, the base page shows behind the modal, no matter where it was opened from. The modal then also closes to that page:
 
 ```php
 return Inertia::modal('Users/Show', ['user' => $user])
@@ -443,38 +404,28 @@ return Inertia::modal('Users/Show', ['user' => $user])
     ->refreshPage(base: true);
 ```
 
-To only do this sometimes, pass a condition first, such as `->refreshPage($user->isGuest(), base: true)`.
+To only do this sometimes, pass a condition first: `->refreshPage($user->isGuest(), base: true)`.
 
-### Opening a modal without a request
+</details>
 
-A modal that needs nothing from the server, such as a create form, can open right away:
+<details>
+<summary>Visit options for closing a modal</summary>
+
+`close()` and `leave()` make a visit to the page behind the modal, and take the [visit options](https://inertiajs.com/manual-visits) of Inertia:
 
 ```js
-import { openModal } from 'inertia-modal/vue' // or 'inertia-modal/react'
-
-openModal('/users/create', 'Users/Create', { props: { role: 'editor' } }) // the props are optional
+close({ visitOptions: { onSuccess: () => console.log('Closed') } })
+leave({ onSuccess: () => console.log('Closed') })
 ```
 
-Keep its normal route, with the same props. The server still needs it for a refresh, a shared link and validation errors.
+You can pass `close` as a callback, such as `onSuccess: close`. Call `leave` yourself instead: `onSuccess: () => leave()`.
 
-### Closing a modal from the server
+With `close({ refresh: false })`, the shared props stay the ones that came with the modal. Leave it out when they differ by page, such as breadcrumbs.
 
-When a request deletes what the modal shows, there is no modal to go back to. Close it instead, which loads the page behind it again:
+</details>
 
-```php
-use Emargareten\InertiaModal\Modal;
-
-public function destroy(User $user)
-{
-    $user->delete();
-
-    return Modal::close();
-}
-```
-
-It works for any request other than `GET`. A request without a modal redirects back, or to the URL that you pass, such as `Modal::close('/users')`.
-
-### Keeping a closed modal in the browser history
+<details>
+<summary>Keeping a closed modal in the browser history</summary>
 
 Pass `replace: false`, and the back button opens the modal again:
 
@@ -484,7 +435,43 @@ close({ visitOptions: { replace: false } })
 
 Older browsers without the [Navigation API](https://developer.mozilla.org/en-US/docs/Web/API/Navigation_API) always keep it.
 
-### Loading props of the modal and the page
+</details>
+
+<details>
+<summary>Mounting the page behind a modal again</summary>
+
+That page keeps its state. To have it start from scratch, turn off `preserveState`:
+
+```js
+close({ visitOptions: { preserveState: false } })
+```
+
+In a link or another visit that opens or closes a modal, pass a callback instead. A plain `false` does nothing there:
+
+```vue
+<Link href="/users/1" :preserve-state="() => false">Open user</Link>
+```
+
+</details>
+
+<details>
+<summary>Opening many modals from each other</summary>
+
+With the `X-Inertia-Modal-Return` header, each modal closes to the one it was opened from, and the first one to its page. A link to a modal that is already open underneath leads back to it, without the ones above it.
+
+</details>
+
+<details>
+<summary>Filtering the page behind a modal</summary>
+
+Use `router.reload()` for this, also when the page loads data as it mounts. A visit to the URL of the page, such as `router.get('/users', { search: 'Ann' })`, goes to that page and closes the modal.
+
+The filter stays out of the address bar, unless the URL of the modal has the same parameter. Closing the modal leads to the page with that filter. To clear it, send an empty value, such as `search: ''`, instead of `undefined`.
+
+</details>
+
+<details>
+<summary>Loading props of the modal and the page together</summary>
 
 A visit can name props of both, which then load in separate requests. Its callbacks, such as `onSuccess`, belong to the request of the modal, so the props of the page may arrive later:
 
@@ -497,40 +484,63 @@ To load everything but the modal, use `router.reload({ except: ['_modal'] })`.
 
 Props of the page load from its own URL, through its own route and middleware.
 
-### Mounting the page again in other visits
+</details>
 
-Only `close()` and `leave()` accept `preserveState: false`. In a link or another visit that opens or closes a modal, a plain `false` is the same as not passing the option, so pass a callback instead:
+<details>
+<summary>What happens when a modal is opened directly</summary>
 
-```vue
-<Link href="/users/1" :preserve-state="() => false">Open user</Link>
-```
-
-### Details of direct opens
+The modal shows first. The browser then loads the base URL, and shows that page behind the modal. After a refresh, the modal keeps the page that was behind it, and closes to the same page or modal as before.
 
 - **The base URL can be another modal.** The modal then opens over the page behind that one, and closes to the other modal first.
 - **When the base URL redirects**, the page that it leads to shows behind the modal.
 - **When the base URL fails**, such as for a user who may not see that page, the browser goes there, so the user sees your error page.
 - **Flash data** from `Inertia::flash()` arrives together with the page, so that your layout can show it.
-- **After logging in**, redirect with `return redirect()->intended('/dashboard')->withBasePage()`. Otherwise a modal opens over the login page. It does nothing when the redirect leads to a page without a modal, and it doesn't work for a URL with a fragment, such as `/users/1#roles`. If the intended URL may not be an Inertia page, such as a download, use `return Inertia::location(redirect()->intended('/dashboard'))` instead, which loads it in full.
 - **When both set a title** with `<Head>`, the browser shows the one of the page. With Inertia's `serverHead` option, it stays the one of the modal.
 
-### Server-side rendering
+</details>
 
-With [server-side rendering](https://inertiajs.com/server-side-rendering), the server renders a modal that is opened directly, and the browser adds the page behind it. The server leaves out a modal in a Vue `<Teleport>`, and all modals when you pass a `resolve` callback for them. These show once the browser takes over, and so does a native `<dialog>`.
+<details>
+<summary>Redirecting after a login</summary>
 
-### Shared props
+`withBasePage()` does nothing when the redirect leads to a page without a modal. It doesn't work for a URL with a fragment, such as `/users/1#roles`.
 
-Responses of modals include your shared props. Share expensive ones that rarely change with Inertia's `shareOnce()`, so that the browser keeps them instead of loading them with every modal and page:
+If the intended URL may not be an Inertia page, such as a download, load it in full instead:
+
+```php
+return Inertia::location(redirect()->intended('/dashboard'));
+```
+
+</details>
+
+<details>
+<summary>Server-side rendering</summary>
+
+With [server-side rendering](https://inertiajs.com/server-side-rendering), the server renders a modal that is opened directly, and the browser adds the page behind it. These only show once the browser takes over:
+
+- a modal in a Vue `<Teleport>`
+- a native `<dialog>`
+- all modals, when you pass a `resolve` callback for them
+
+</details>
+
+<details>
+<summary>Names and shared props</summary>
+
+The modal is a prop of the page with the name `_modal`, so `modalData('stats')` gives `'_modal.props.stats'`. It also takes a list of names. Without a name, it stands for all props of the modal.
+
+- Don't name a page prop or a shared prop `_modal`.
+- Don't name a modal prop `key`, or `ref` in Vue. These don't arrive in the component.
+
+Responses of modals include your shared props. Share expensive ones that rarely change with Inertia's `shareOnce()`, so that the browser keeps them:
 
 ```php
 Inertia::shareOnce('countries', fn () => Country::all());
 ```
 
-### Reserved names
+</details>
 
-Don't name a page prop or a shared prop `_modal`. Don't name a modal prop `key` either, or `ref` in Vue, since these don't arrive in the component.
-
-### Loading modals in another way
+<details>
+<summary>Modals in another folder</summary>
 
 Modals load like the pages of your app. If yours are somewhere else, pass a `resolve` callback:
 
@@ -539,11 +549,13 @@ app.use(modal, { resolve: (name) => ... }) // Vue
 setupModal(app, { resolve: (name) => ... }) // React
 ```
 
-The `resolve` callback of `createInertiaApp()` has to find them as well, since a modal that is [opened directly](#opening-a-modal-directly) is the first page that Inertia loads. So does your root template, if it loads the component of the page with `@vite`, as in Laravel's starter kits.
+The `resolve` callback of `createInertiaApp()` has to find them as well, since a modal that is opened directly is the first page that Inertia loads. So does your root template, if it loads the component of the page with `@vite`, as in Laravel's starter kits.
+
+</details>
 
 ## Example app
 
-[`workbench`](workbench) has a small task tracker, in Vue and in React, which uses most of the features above. Clone this repository and start it at `http://localhost:8000`:
+[`workbench`](workbench) has a small task tracker, in Vue and in React. Clone this repository and start it at `http://localhost:8000`:
 
 ```bash
 composer install
@@ -557,27 +569,16 @@ Switch between Vue and React at the top of the page. Starting the app also reset
 ```bash
 composer install
 npm ci
+npm --prefix workbench ci
 
 composer test
 npm test
+npm --prefix workbench test # the example app, in Google Chrome
 ```
 
-The example app has tests of its own, which run in Google Chrome, in Vue and in React:
+Run `npm run build` after changing the frontend code, since `dist` is a part of the package. While you edit the frontend of the example app, run `npm --prefix workbench run dev` next to it.
 
-```bash
-npm --prefix workbench ci
-npm --prefix workbench test
-```
-
-Run `npm run build` after changing the frontend code, since `dist` is a part of the package and the example app uses it. While you edit the frontend of the example app, run `npm --prefix workbench run dev` next to it.
-
-## Changelog
-
-See the [changelog](CHANGELOG.md) for what changed in each version.
-
-## Security vulnerabilities
-
-Please review [our security policy](.github/SECURITY.md) on how to report security vulnerabilities.
+See the [changelog](CHANGELOG.md) for what changed in each version, and the [security policy](.github/SECURITY.md) for how to report a vulnerability.
 
 ## Credits
 

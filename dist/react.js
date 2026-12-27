@@ -482,6 +482,9 @@ const applyBackdrop = (currentPage, response, headers = {}) => {
     }
   }
 
+  // The history entry also has the props of the page in it.
+  response.encryptHistory ||= currentPage.encryptHistory;
+
   if (modal || currentModal) {
     const { refreshPage, ...shown } = modal ?? currentModal;
     const urls = nextCloseURLs(currentPage, response.url, headers);
@@ -925,11 +928,11 @@ const whenAnswered = (visit, callback) => {
 const newKey = () => `${Date.now()}-${Math.random()}`;
 
 /**
- * Whether the visit loads the modal again, like `router.reload()` and polling do. As
- * with any page, the modal then keeps its state, such as the input of a form.
+ * Whether the visit loads the modal again, like `router.reload()` and polling do, or a search in
+ * the modal with `preserveState: true`. As with any page, the modal then keeps its state, such as
+ * the input of a form.
  */
 const reloadsModal = (visit, page) => Boolean(page?.props._modal)
-  && visit.async
   && visit.method === 'get'
   && visit.preserveState === true
   && visit.url.pathname === window.location.pathname;
@@ -971,71 +974,6 @@ const giveKey = ({ url, props }, headers, page) => {
   if (isCurrent || only || except) {
     delete modal.refreshPage;
   }
-};
-
-let context;
-let isCancelling = false;
-
-// Whether the visit on its way has its answer, and is only running its callbacks.
-let isAnswered = false;
-
-/**
- * Give `openModal()` Inertia's `router`, and `page()`, the whole page on the screen.
- */
-const setOpener = (options) => {
-  context = options;
-
-  for (const [event, answered] of [['start', false], ['success', true], ['error', true], ['finish', false]]) {
-    options.router.on(event, () => {
-      isAnswered = answered;
-    });
-  }
-};
-
-/**
- * Open a modal over the page on the screen without a request, as if the server answered with the
- * component and the props. The route of the modal still answers when the browser loads its URL.
- */
-const openModal = (url, component, { props = {}, headers = {} } = {}) => {
-  if (!context) {
-    throw new Error('Set up Inertia Modal first, with the `modal` plugin in Vue or `setupModal()` in React.')
-  }
-
-  const { router, page: currentPage } = context;
-  const visit = {
-    preserveScroll: true,
-    preserveState: true,
-    // Inertia calls this before it reads the rest, once earlier changes to the page are done.
-    props: () => {
-      const page = currentPage();
-      const modal = { key: newKey(), component, props, baseUrl: backdropURL(page) };
-      // Like Inertia's visits, this takes the route objects of Laravel Wayfinder as well.
-      const answer = { component, url: withoutOrigin(url.url ?? url), props: { errors: {}, _modal: modal } };
-      const { props: nextProps, ...next } = applyBackdrop(page, answer, headers);
-
-      // Only responses need this.
-      takeNewModal(modal);
-      Object.assign(visit, next);
-
-      return nextProps
-    },
-  };
-
-  // A visit that is still on its way would replace this modal once it arrives. Its `onCancel` may
-  // open a modal as well. One that has its answer did not fail, such as a form that was saved.
-  if (!isCancelling && !isAnswered) {
-    isCancelling = true;
-
-    try {
-      router.cancelAll({ async: false, prefetch: false });
-    } finally {
-      isCancelling = false;
-    }
-  }
-
-  const closing = whileClosing();
-
-  closing ? closing.then(() => router.push(visit)) : router.push(visit);
 };
 
 const STORAGE_KEY$1 = 'inertia-modal-open';
@@ -1714,6 +1652,144 @@ const createBackdropLoader = ({ router, page: currentPage, onModalChange }) => {
      */
     outdate: () => loading?.arrive(false),
   }
+};
+
+const depthOf = (modal) => modal ? closeURLs(modal).length : 0;
+
+// What Inertia remembers itself, for the lists of the page.
+const isOfInertia = (name) => name.startsWith('inertia:');
+
+// What the last modal remembered. It may do that again while it animates out over the page.
+let forgotten = [];
+
+/**
+ * Forget what a modal remembered once it is gone, such as the input of `useForm('EditUser', …)`,
+ * or the next modal with that name would start with it. Inertia keeps that with the history entry,
+ * and a modal gets what the page behind it has there.
+ *
+ * `remembered` has the names that were there before the modal opened: of the page, and of every
+ * modal beneath it, so that one that the user returns to gets its own back. A modal that was there
+ * before the page behind it, such as one that was opened directly, has its `own` names instead.
+ */
+const forgetModalState = (page, nextPage) => {
+  const { _modal: modal } = page.props;
+  const { _modal: nextModal } = nextPage.props;
+
+  if (!modal && !nextModal) {
+    // Another page may use the same names.
+    forgotten = page.component === nextPage.component ? forgotten : [];
+
+    return
+  }
+
+  if (nextModal === modal) {
+    return
+  }
+
+  const state = nextPage.rememberedState ?? window.history.state?.page?.rememberedState ?? {};
+  const names = Object.keys(state).filter((name) => modal || !forgotten.includes(name));
+
+  if (modal && nextModal && modal.key === nextModal.key) {
+    const isPageNew = awaitedURL(page) && !awaitedURL(nextPage);
+    // The new page may use the same names as the one that was there before.
+    const { remembered, own } = isPageNew
+      ? { own: names.filter((name) => !modal.remembered?.[0].includes(name)) }
+      : modal;
+
+    nextPage.props._modal = { ...nextModal, remembered, own };
+
+    return
+  }
+
+  const ofPage = names.filter((name) => !(modal?.own ?? names).includes(name));
+  const beneath = Array.from({ length: depthOf(modal) }, (_, level) => modal.remembered?.[level] ?? ofPage);
+  const levels = [...beneath, names];
+  const [depth, nextDepth] = [beneath.length, depthOf(nextModal)];
+  const kept = levels[nextDepth < depth ? nextDepth : nextDepth - 1];
+  const isKept = (name) => isOfInertia(name) || kept.includes(name);
+
+  forgotten = Object.keys(state).filter((name) => !isKept(name));
+
+  // A page that starts from scratch has none.
+  if (nextPage.rememberedState) {
+    nextPage.rememberedState = Object.fromEntries(Object.entries(state).filter(([name]) => isKept(name)));
+  }
+
+  if (nextModal) {
+    nextPage.props._modal = { ...nextModal, remembered: levels.slice(0, nextDepth) };
+  }
+};
+
+let context;
+let isCancelling = false;
+
+// Whether the visit on its way has its answer, and is only running its callbacks.
+let isAnswered = false;
+
+/**
+ * Give `openModal()` Inertia's `router`, and `page()`, the whole page on the screen.
+ */
+const setOpener = (options) => {
+  context = options;
+
+  for (const [event, answered] of [['start', false], ['success', true], ['error', true], ['finish', false]]) {
+    options.router.on(event, () => {
+      isAnswered = answered;
+    });
+  }
+};
+
+/**
+ * Open a modal over the page on the screen without a request, as if the server answered with the
+ * component and the props. The route of the modal still answers when the browser loads its URL.
+ */
+const openModal = (url, component, { props = {}, headers = {} } = {}) => {
+  if (!context) {
+    throw new Error('Set up Inertia Modal first, with the `modal` plugin in Vue or `setupModal()` in React.')
+  }
+
+  const { router, page: currentPage } = context;
+  const visit = {
+    preserveScroll: true,
+    // Inertia asks this with the page that it is about to show, which has these options as well.
+    // The history of the browser can't store a function.
+    preserveState: (nextPage) => {
+      delete nextPage.preserveState;
+      forgetModalState(currentPage(), nextPage);
+
+      return true
+    },
+    // Inertia calls this before it reads the rest, once earlier changes to the page are done.
+    props: () => {
+      const page = currentPage();
+      const modal = { key: newKey(), component, props, baseUrl: backdropURL(page) };
+      // Like Inertia's visits, this takes the route objects of Laravel Wayfinder as well.
+      const answer = { component, url: withoutOrigin(url.url ?? url), props: { errors: {}, _modal: modal } };
+      const { props: nextProps, ...next } = applyBackdrop(page, answer, headers);
+
+      // Only responses need this.
+      takeNewModal(modal);
+      Object.assign(visit, next);
+
+      return nextProps
+    },
+  };
+
+  // A visit that is still on its way would replace this modal once it arrives. Its `onCancel` may
+  // open a modal as well. One that has its answer did not fail, such as a form that was saved.
+  if (!isCancelling && !isAnswered) {
+    isCancelling = true;
+
+    try {
+      router.cancelAll({ async: false, prefetch: false });
+    } finally {
+      isCancelling = false;
+    }
+  }
+
+  const closing = whileClosing();
+
+  closing ? closing.then(() => router.push(visit)) : router.push(visit);
 };
 
 let resolver;
@@ -2729,6 +2805,13 @@ const followVisits = ({ router, http, page: currentPage, onModalChange, closeMod
       nextPage.url = isMoved ? followBackdrop(page.url, backdropURL(page), part.loadedFrom) : page.url;
       nextPage.props._modal = isMoved ? moveBackdrop(page, part.loadedFrom) : page.props._modal;
     }
+
+    // The history entry also has the modal in it.
+    if (nextPage.props._modal) {
+      nextPage.encryptHistory ||= page.encryptHistory;
+    }
+
+    forgetModalState(page, nextPage);
 
     const closesModal = Boolean(page.props._modal && !nextPage.props._modal);
     const isRefreshed = Boolean(page.props._modal?.refresh && !nextPage.props._modal?.refresh);

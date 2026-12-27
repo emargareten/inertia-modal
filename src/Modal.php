@@ -39,9 +39,13 @@ class Modal implements Responsable
 
     public function __construct(
         protected BackedEnum|UnitEnum|string $component,
-        array|Arrayable $props = []
+        array|Arrayable|ProvidesInertiaProperties $props = []
     ) {
-        $this->props = $props instanceof Arrayable ? $props->toArray() : $props;
+        $this->props = match (true) {
+            $props instanceof Arrayable => $props->toArray(),
+            $props instanceof ProvidesInertiaProperties => [$props],
+            default => $props,
+        };
     }
 
     /**

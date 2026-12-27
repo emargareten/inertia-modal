@@ -182,6 +182,9 @@ export const applyBackdrop = (currentPage, response, headers = {}) => {
     }
   }
 
+  // The history entry also has the props of the page in it.
+  response.encryptHistory ||= currentPage.encryptHistory
+
   if (modal || currentModal) {
     const { refreshPage, ...shown } = modal ?? currentModal
     const urls = nextCloseURLs(currentPage, response.url, headers)

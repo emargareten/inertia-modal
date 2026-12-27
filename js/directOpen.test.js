@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { webcrypto } from 'node:crypto'
 import { after, beforeEach, test } from 'node:test'
 import { origin, server, settle, tab } from './testing/browser.js'
 import { createAppOnScreen, screen } from './testing/renderer.js'
@@ -566,28 +565,30 @@ test('what the modal remembers stays when the page behind it arrives', async () 
   assert.equal(draft.value, 'typed early')
 })
 
+test('only what the modal remembers is gone once it has closed', async () => {
+  await open(item)
+  draft.value = 'typed'
+  // Like the page does.
+  router.remember('open', 'filter')
+  await settle()
+
+  current.leave()
+  await settle()
+
+  assert.deepEqual(tab.state.page.rememberedState, { filter: 'open' })
+})
+
 test('the history stays encrypted when only the modal asks for that', async () => {
   const release = holdBack(list)
-  // Browsers encrypt without the timers that `settle()` waits for.
-  const isEncrypted = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    await settle()
 
-    return tab.state.page instanceof ArrayBuffer
-  }
-
-  window.crypto = webcrypto
-
-  try {
+  await tab.withEncryption(async (isEncrypted) => {
     await open(item, { encryptHistory: true })
     assert.equal(await isEncrypted(), true)
 
     await release()
     assert.equal(await isEncrypted(), true)
     assert.equal(shows(), '<main><p>items A B</p></main><dialog>/items/1</dialog>')
-  } finally {
-    delete window.crypto
-  }
+  })
 })
 
 test('a page behind the modal that redirects shows the page it leads to', async () => {

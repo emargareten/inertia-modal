@@ -11,6 +11,7 @@ import { sendToPages, takePartOfPage } from './pageRequests.js'
 import { flushModals, rememberPrefetched } from './prefetchedModals.js'
 import { preserveByDefault, whenAnswered } from './preserveOptions.js'
 import { rememberModal } from './rememberedModal.js'
+import { forgetModalState } from './rememberedState.js'
 import { loadModal } from './resolver.js'
 import { parse, readLazily } from './response.js'
 import { isSamePath, isSameURL, onThisOrigin } from './url.js'
@@ -142,6 +143,13 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange, c
       nextPage.url = isMoved ? followBackdrop(page.url, backdropURL(page), part.loadedFrom) : page.url
       nextPage.props._modal = isMoved ? moveBackdrop(page, part.loadedFrom) : page.props._modal
     }
+
+    // The history entry also has the modal in it.
+    if (nextPage.props._modal) {
+      nextPage.encryptHistory ||= page.encryptHistory
+    }
+
+    forgetModalState(page, nextPage)
 
     const closesModal = Boolean(page.props._modal && !nextPage.props._modal)
     const isRefreshed = Boolean(page.props._modal?.refresh && !nextPage.props._modal?.refresh)

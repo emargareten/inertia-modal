@@ -1,3 +1,5 @@
+import { webcrypto } from 'node:crypto'
+
 // The parts of a browser that Inertia and this package use. Requests are answered by
 // `server.respond`. Import this before anything that looks for a browser.
 export const origin = 'https://app.test'
@@ -49,7 +51,7 @@ const history = {
     return entries[position]?.state ?? null
   },
   pushState(state, title, url) {
-    const entry = { key: `entry-${entryKey++}`, state, url: new URL(url ?? '', currentURL()).href }
+    const entry = { key: `entry-${entryKey++}`, state: structuredClone(state), url: new URL(url ?? '', currentURL()).href }
 
     entries.splice(++position, Infinity, entry)
   },
@@ -58,7 +60,7 @@ const history = {
       return this.pushState(state, title, url)
     }
 
-    entries[position] = { ...entries[position], state, url: new URL(url ?? '', currentURL()).href }
+    entries[position] = { ...entries[position], state: structuredClone(state), url: new URL(url ?? '', currentURL()).href }
   },
   go(delta) {
     later(() => {
@@ -129,6 +131,22 @@ export const tab = {
       await callback()
     } finally {
       traversalError = undefined
+    }
+  },
+  /** Pass the callback a way to tell whether the page is encrypted in the history. */
+  async withEncryption(callback) {
+    browser.crypto = webcrypto
+
+    try {
+      await callback(async () => {
+        // Browsers encrypt without the timers that `settle()` waits for.
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        await settle()
+
+        return history.state.page instanceof ArrayBuffer
+      })
+    } finally {
+      delete browser.crypto
     }
   },
   /** The positions the page was scrolled to while running the callback. */
