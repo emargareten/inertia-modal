@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Inertia\Inertia;
 use Inertia\Middleware;
+use Inertia\ProvidesInertiaProperties;
+use Inertia\RenderContext;
 use Inertia\Testing\AssertableInertia;
 use LogicException;
 
@@ -215,6 +217,22 @@ class ModalTest extends TestCase
         }
 
         $this->visitModal('posts.show')->assertJsonMissingPath('props._modal.forceBase');
+    }
+
+    public function test_props_can_come_from_a_class()
+    {
+        $props = new class implements ProvidesInertiaProperties
+        {
+            public function toInertiaProperties(RenderContext $context): iterable
+            {
+                return ['user' => 'Ann'];
+            }
+        };
+
+        Route::get('modal', fn () => Inertia::modal('Show', $props)->with('role', 'editor')->baseUrl('/'));
+
+        $this->get('modal', ['X-Inertia' => 'true'])
+            ->assertJsonPath('props._modal.props', ['user' => 'Ann', 'role' => 'editor']);
     }
 
     public function test_props_in_dot_notation_are_nested()

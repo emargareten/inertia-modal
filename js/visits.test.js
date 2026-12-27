@@ -1244,7 +1244,6 @@ describe('props of the page behind a modal', () => {
     assert.deepEqual(locations, [item, 'https://example.com/login'])
   })
 
-
   test('lead to another page when the server redirects there', async () => {
     server.respond = () => ({ component: 'Login', props: { errors: {} }, url: '/login', version: null })
     await reload({ only: ['items'] })
@@ -1781,6 +1780,10 @@ test('reloading a modal keeps it mounted, unlike opening it again', async () => 
   await reload()
   assert.equal(currentPage().props._modal.key, key)
 
+  // Such as a search in the modal.
+  await visit(`${item}?search=a`, { preserveState: true })
+  assert.equal(currentPage().props._modal.key, key)
+
   await visit(item)
   assert.notEqual(currentPage().props._modal.key, key)
 })
@@ -1972,6 +1975,35 @@ test('remembered state is only carried over to a modal', async () => {
 
   await visit(home)
   assert.deepEqual(tab.state.page.rememberedState, {})
+})
+
+test('the history is encrypted when the page behind a modal or the modal asks for that', async () => {
+  await tab.withEncryption(async (isEncrypted) => {
+    for (const [ofPage, ofModal] of [[true, false], [false, true], [false, false]]) {
+      server.respond = (request) => {
+        if (request.url !== list) {
+          return modalPage(request, { encryptHistory: ofModal })
+        }
+
+        return { ...(request.headers['x-inertia-partial-data'] ? partOfList(request) : listPage()), encryptHistory: ofPage }
+      }
+
+      await visit(home)
+      await visit(list)
+      assert.equal(await isEncrypted(), ofPage)
+
+      await visit(item)
+      assert.equal(await isEncrypted(), ofPage || ofModal)
+
+      await reload({ only: ['items'] })
+      assert.equal(await isEncrypted(), ofPage || ofModal)
+
+      // This leaves the history alone, until something is remembered.
+      await visit(list, { only: ['items'], preserveUrl: true, preserveState: true })
+      router.remember('typed', 'draft')
+      assert.equal(await isEncrypted(), ofPage || ofModal)
+    }
+  })
 })
 
 test('props of the page that get merged are left alone by modals', async () => {

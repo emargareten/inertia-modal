@@ -22,6 +22,13 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 - `forceBase()` and `openDirectly()`, which go away in v6. Use `refreshPage(base: true)` and `withBasePage()` instead.
 
+### Fixed
+
+- A form with a remember key, such as `useForm('EditUser', { … })`, no longer starts with the input of a modal that was closed before.
+- The history entry of a modal is now encrypted when only the page behind it asks for that, such as with the `inertia.encrypt` middleware.
+- `Inertia::modal()` now accepts a class that implements `ProvidesInertiaProperties`, like `Inertia::render()`.
+- A visit to the URL of the modal itself with `preserveState: true`, such as `router.get()` for a search, now keeps the modal as it is instead of opening it again.
+
 ## [v5.1.0](https://github.com/emargareten/inertia-modal/compare/v5.0.0...v5.1.0) - 2026-12-25
 
 ### Added

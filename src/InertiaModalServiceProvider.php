@@ -12,6 +12,7 @@ use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Testing\TestResponse;
+use Inertia\ProvidesInertiaProperties;
 use Inertia\ResponseFactory;
 use UnitEnum;
 
@@ -24,7 +25,7 @@ class InertiaModalServiceProvider extends ServiceProvider
     {
         ResponseFactory::macro('modal', function (
             BackedEnum|UnitEnum|string $component,
-            array|Arrayable $props = []
+            array|Arrayable|ProvidesInertiaProperties $props = []
         ) {
             return new Modal($component, $props);
         });

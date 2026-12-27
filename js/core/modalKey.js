@@ -6,11 +6,11 @@ import { isSamePath } from './url.js'
 export const newKey = () => `${Date.now()}-${Math.random()}`
 
 /**
- * Whether the visit loads the modal again, like `router.reload()` and polling do. As
- * with any page, the modal then keeps its state, such as the input of a form.
+ * Whether the visit loads the modal again, like `router.reload()` and polling do, or a search in
+ * the modal with `preserveState: true`. As with any page, the modal then keeps its state, such as
+ * the input of a form.
  */
 export const reloadsModal = (visit, page) => Boolean(page?.props._modal)
-  && visit.async
   && visit.method === 'get'
   && visit.preserveState === true
   && visit.url.pathname === window.location.pathname
