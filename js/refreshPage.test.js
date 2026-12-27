@@ -3,8 +3,8 @@ import { beforeEach, test } from 'node:test'
 import { origin, server, settle, tab } from './testing/browser.js'
 import { createAppOnScreen, screen } from './testing/renderer.js'
 
-// Modals that use `refreshPage()`, also together with `forceBase()`. The browser loads the
-// page behind them after they open.
+// Modals that use `refreshPage()`, also with `base: true`. The browser loads the page behind them
+// after they open.
 const { createInertiaApp, router, usePage } = await import('@inertiajs/vue3')
 const { h, onMounted, ref } = await import('vue')
 const { modal, useModal } = await import('./vue/index.js')

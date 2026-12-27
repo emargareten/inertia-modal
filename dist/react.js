@@ -452,8 +452,8 @@ const moveBackdrop = (page, url) => ({
  * What to load the page behind the modal from again, now that the response of a modal arrived:
  *
  * - `key`: tells this refresh apart from one that another modal asked for before.
- * - `url`: the base URL of a modal with `forceBase()`, when that is another page than the one on
- *   the screen.
+ * - `url`: the base URL of a modal with `refreshPage(base: true)`, when that is another page than
+ *   the one on the screen.
  * - `shared`: the names of the props that came with the modal, which may have data that was
  *   flashed to the session for only that response.
  */
@@ -1044,7 +1044,7 @@ const NEXT_STORAGE_KEY = 'inertia-modal-next';
 const isAtURL = (remembered) => Boolean(remembered) && isSameURL(remembered.url, window.location.href);
 
 /**
- * What is behind the modal on the screen, or about to show there with `forceBase()`.
+ * What is behind the modal on the screen, or about to show there with `refreshPage(base: true)`.
  */
 const behind = (page) => {
   const { refresh, openedOver } = page.props._modal ?? {};

@@ -10,7 +10,7 @@ const NEXT_STORAGE_KEY = 'inertia-modal-next'
 const isAtURL = (remembered) => Boolean(remembered) && isSameURL(remembered.url, window.location.href)
 
 /**
- * What is behind the modal on the screen, or about to show there with `forceBase()`.
+ * What is behind the modal on the screen, or about to show there with `refreshPage(base: true)`.
  */
 const behind = (page) => {
   const { refresh, openedOver } = page.props._modal ?? {}

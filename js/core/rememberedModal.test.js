@@ -97,7 +97,7 @@ test('a modal that is about to load in full closes to where it would have withou
   assert.deepEqual(next('https://login.test/items/1'), unknown)
 })
 
-test('a modal that is about to load in full gets its own base page with `refreshPage()` and `forceBase()`', () => {
+test('a modal that is about to load in full gets its own base page with `refreshPage(base: true)`', () => {
   const next = (page) => {
     rememberNextModal(page, url('/tasks/5'), {})
 

@@ -230,6 +230,28 @@ class ModalTest extends TestCase
         $this->visitModal('posts.show')->assertJsonMissingPath('props._modal.refreshPage');
     }
 
+    public function test_the_client_is_asked_to_show_the_base_page_behind_the_modal()
+    {
+        Route::middleware([StartSession::class, Middleware::class])->get('base/{refresh}', fn (string $refresh) => Inertia::modal('Posts/Show')
+            ->baseRoute('posts.index')
+            ->refreshPage($refresh === 'yes', base: true));
+
+        $this->get('base/yes', ['X-Inertia' => true])
+            ->assertJsonPath('props._modal.refreshPage', true)
+            ->assertJsonPath('props._modal.forceBase', true);
+
+        // The modal still closes to the base page after a part of it loaded again.
+        $this->get('base/yes', [
+            'X-Inertia' => true,
+            'X-Inertia-Partial-Component' => 'Posts/Index',
+            'X-Inertia-Partial-Data' => '_modal.props',
+        ])->assertJsonPath('props._modal.forceBase', true);
+
+        $this->get('base/no', ['X-Inertia' => true])
+            ->assertJsonMissingPath('props._modal.refreshPage')
+            ->assertJsonMissingPath('props._modal.forceBase');
+    }
+
     public function test_a_form_leads_back_to_the_modal_after_the_page_behind_it_loaded()
     {
         config(['inertia.store_previous_url' => true]);
@@ -280,7 +302,7 @@ class ModalTest extends TestCase
     public function test_a_redirect_can_open_a_modal_directly()
     {
         Route::middleware([StartSession::class, Middleware::class])->group(function () {
-            Route::post('login', fn () => redirect('welcome')->openDirectly());
+            Route::post('login', fn () => redirect('welcome')->withBasePage());
             Route::get('welcome', fn () => redirect()->route('posts.show', [$this->post]));
         });
 
@@ -309,7 +331,16 @@ class ModalTest extends TestCase
     public function test_a_redirect_without_a_session_of_its_own_can_open_a_modal_directly()
     {
         Route::middleware([StartSession::class, Middleware::class])
-            ->post('login', fn () => (new RedirectResponse(route('posts.show', [$this->post])))->openDirectly());
+            ->post('login', fn () => (new RedirectResponse(route('posts.show', [$this->post])))->withBasePage());
+
+        $this->post('login', [], ['X-Inertia' => true, 'X-Inertia-Modal-Visit' => 'login'])->assertRedirect();
+        $this->visitModal('posts.show', ['X-Inertia-Modal-Visit' => 'login'])->assertJsonPath('props._modal.direct', true);
+    }
+
+    public function test_a_redirect_can_still_use_the_old_name()
+    {
+        Route::middleware([StartSession::class, Middleware::class])
+            ->post('login', fn () => redirect()->route('posts.show', [$this->post])->openDirectly());
 
         $this->post('login', [], ['X-Inertia' => true, 'X-Inertia-Modal-Visit' => 'login'])->assertRedirect();
         $this->visitModal('posts.show', ['X-Inertia-Modal-Visit' => 'login'])->assertJsonPath('props._modal.direct', true);
@@ -318,7 +349,7 @@ class ModalTest extends TestCase
     public function test_the_client_is_told_to_open_a_modal_directly_when_it_has_old_assets()
     {
         Route::middleware([StartSession::class, Middleware::class])
-            ->post('login', fn () => redirect()->route('posts.show', [$this->post])->openDirectly());
+            ->post('login', fn () => redirect()->route('posts.show', [$this->post])->withBasePage());
 
         Inertia::version('new');
 
