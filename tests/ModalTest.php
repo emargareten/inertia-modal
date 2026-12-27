@@ -2,6 +2,7 @@
 
 namespace Emargareten\InertiaModal\Tests;
 
+use Emargareten\InertiaModal\Modal;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -242,6 +243,38 @@ class ModalTest extends TestCase
         // Without a referer, Laravel uses the previous URL.
         $this->post('save', [], $headers)->assertRedirect(route('posts.show', [$this->post]));
         $this->assertTrue(config('inertia.store_previous_url'));
+    }
+
+    public function test_the_server_can_close_the_modal()
+    {
+        Route::middleware([StartSession::class, Middleware::class])->delete('delete', function () {
+            session()->flash('status', 'Deleted');
+            Inertia::flash('message', 'Deleted');
+
+            return Modal::close('/posts');
+        });
+        Inertia::share('status', fn () => session('status'));
+
+        $this->delete('delete', [], ['X-Inertia' => true, 'X-Inertia-Modal-Redirect' => route('posts.index')])
+            ->assertNoContent()
+            ->assertHeader('X-Inertia-Modal-Close');
+
+        // The page that the browser loads then still has the flash data.
+        $this->get(route('posts.index'), ['X-Inertia' => true])
+            ->assertJsonPath('props.status', 'Deleted')
+            ->assertJsonPath('flash.message', 'Deleted');
+    }
+
+    public function test_closing_without_a_modal_redirects()
+    {
+        Route::middleware([StartSession::class, Middleware::class])->group(function () {
+            Route::delete('delete', fn () => Modal::close('/posts'));
+            Route::delete('delete-and-go-back', fn () => Modal::close());
+        });
+
+        $this->delete('delete', [], ['X-Inertia' => true])->assertRedirect('/posts');
+        $this->delete('delete')->assertRedirect('/posts');
+        $this->delete('delete-and-go-back', [], ['Referer' => url('people')])->assertRedirect('people');
     }
 
     public function test_a_redirect_can_open_a_modal_directly()

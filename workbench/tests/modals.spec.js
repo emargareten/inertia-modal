@@ -113,11 +113,12 @@ test('the page loads its deferred props when a modal opens before they are there
   await counts.requested
   await expect(page.getByText('Counting tasks…')).toBeVisible()
   await openTask(page, 'Order flowers for the counter')
+  await expect(taskPanel(page)).toContainText('Waiting for a reply from the supplier.')
+  // The task was unread until now. Inertia loses this change when the counts arrive at the same moment.
+  await expect(taskList(page).filter({ hasText: 'Order flowers for the counter' })).not.toContainText('Unread')
   await counts.release()
 
   await expect(page.getByText('33 open, 12 done, 14 unread')).toBeVisible()
-  await expect(taskPanel(page)).toContainText('Waiting for a reply from the supplier.')
-  // The task was unread until now.
   await expect(taskList(page).filter({ hasText: 'Order flowers for the counter' })).not.toContainText('Unread')
 })
 

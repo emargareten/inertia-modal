@@ -14,7 +14,7 @@ const vnode = ref()
 // The key and component of the modal that was rendered last.
 let rendered = {}
 
-const controller = createModalController({
+export const controller = createModalController({
   router,
   progress,
   modal: () => modal.value,

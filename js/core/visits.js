@@ -1,8 +1,8 @@
-import { applyBackdrop, backdropURL, forgetNewModals, isRedirectedDirectly, leaveOutModal, leftOutBy, moveBackdrop, takeNewModal } from './backdrop.js'
+import { applyBackdrop, backdropURL, forgetNewModals, isRedirectedDirectly, leaveOutModal, leftOutBy, moveBackdrop, takeNewModal, unchanged } from './backdrop.js'
 import { createBackdropLoader } from './backdropLoader.js'
 import { closeURL } from './closeURLs.js'
 import { createInfiniteScroll } from './infiniteScroll.js'
-import { REDIRECT_HEADER, RELOAD_HEADER } from './modalHeaders.js'
+import { CLOSE_HEADER, REDIRECT_HEADER, RELOAD_HEADER } from './modalHeaders.js'
 import { trackEntry } from './modalHistory.js'
 import { giveKey, newKey, reloadsModal } from './modalKey.js'
 import { setOpener } from './openModal.js'
@@ -31,8 +31,9 @@ const isStillShown = (page, latest) => page.component === latest.component
  *   nothing before the app mounts.
  * - `onModalChange(callback)`: call back when the modal of the page changes, also on a
  *   visit that replaces the history entry, for which Inertia fires no event.
+ * - `closeModal()`: close the modal on the screen.
  */
-export const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
+export const followVisits = ({ router, http, page: currentPage, onModalChange, closeModal }) => {
   const infiniteScroll = createInfiniteScroll({ router, page: currentPage })
   const pageProps = createPageProps({ router, page: currentPage })
   const backdropLoader = createBackdropLoader({ router, page: currentPage, onModalChange })
@@ -69,6 +70,13 @@ export const followVisits = ({ router, http, page: currentPage, onModalChange })
 
   const onResponse = (response, headers, requestedFrom) => {
     const page = currentPage()
+
+    if (CLOSE_HEADER.toLowerCase() in response.headers) {
+      closeModal()
+      response.headers['x-inertia'] = 'true'
+
+      return readLazily(response, () => unchanged(currentPage()))
+    }
 
     if ('x-inertia-modal' in response.headers) {
       const { data } = response

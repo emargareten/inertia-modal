@@ -281,7 +281,7 @@ The modal stays open when the validation fails.
 
 With `only: [modalData()]`, the response just updates the props of the modal, so it stays mounted and can animate out. Without it, the redirect opens the modal again from scratch. Add the shared props that you need, such as `only: [modalData(), 'notifications']`. Validation errors and data from `Inertia::flash()` are always included.
 
-You can also redirect to the page behind the modal. Leave out `only` then, so that the page gets its new props. This closes the modal at once, but leaves it in the browser history. When the request deletes what the modal shows, see [how to redirect then](#deleting-what-a-modal-shows).
+The server can also [close the modal](#closing-a-modal-from-the-server), such as after deleting what it shows.
 
 ### Opening a modal from another modal
 
@@ -459,17 +459,22 @@ openModal('/users/create', 'Users/Create', { props: { role: 'editor' } }) // the
 
 Keep its normal route, with the same props. The server still needs it for a refresh, a shared link and validation errors.
 
-### Deleting what a modal shows
+### Closing a modal from the server
 
-When a request deletes what the modal shows, there is no modal to go back to. Redirect to the URL that the modal closes to instead, which the browser sends with every request other than `GET`:
+When a request deletes what the modal shows, there is no modal to go back to. Close it instead, which loads the page behind it again:
 
 ```php
-return redirect($request->header('X-Inertia-Modal-Redirect', '/users'));
+use Emargareten\InertiaModal\Modal;
+
+public function destroy(User $user)
+{
+    $user->delete();
+
+    return Modal::close();
+}
 ```
 
-```js
-router.delete(`/users/${props.user.id}`, { replace: true }) // takes the modal out of the browser history
-```
+It works for any request other than `GET`. A request without a modal redirects back, or to the URL that you pass, such as `Modal::close('/users')`.
 
 ### Keeping a closed modal in the browser history
 

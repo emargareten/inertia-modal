@@ -7,6 +7,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Workbench\App\Models\Comment;
 use Workbench\App\Models\Person;
 use Workbench\App\Models\Task;
@@ -96,6 +97,18 @@ class TaskController
         Inertia::flash('message', 'Task saved');
 
         return back();
+    }
+
+    /**
+     * The modal shows the task that is gone now, so there is nothing to go back to.
+     */
+    public function destroy(Task $task): HttpResponse
+    {
+        $task->delete();
+
+        Inertia::flash('message', 'Task deleted');
+
+        return Modal::close('/tasks');
     }
 
     protected function validated(Request $request): array

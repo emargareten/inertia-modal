@@ -24,6 +24,8 @@ const toggle = () => {
   })
 }
 
+const remove = () => router.delete(`/tasks/${props.task.id}`)
+
 const comment = useForm({ body: '' })
 
 const send = () => comment.post(`/tasks/${props.task.id}/comments`, {
@@ -39,6 +41,7 @@ const send = () => comment.post(`/tasks/${props.task.id}/comments`, {
     <div class="flex items-center gap-2">
       <button type="button" class="button-quiet" @click="toggle">{{ task.done ? 'Reopen' : 'Mark as done' }}</button>
       <Link :href="`/tasks/${task.id}/edit`" :headers="returnHere" class="button-quiet">Edit</Link>
+      <button type="button" class="button-quiet" @click="remove">Delete</button>
       <button type="button" class="ml-auto cursor-pointer rounded-md px-2 py-1 text-sm text-tile-500 hover:text-tile-950" @click="close">Close</button>
     </div>
 

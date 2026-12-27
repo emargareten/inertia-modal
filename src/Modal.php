@@ -43,6 +43,24 @@ class Modal implements Responsable
     }
 
     /**
+     * Close the modal that sent the request, such as after deleting what it shows. The page behind
+     * it then loads again. Without a modal, this redirects to the URL, or back.
+     */
+    public static function close(?string $url = null): SymfonyResponse
+    {
+        if (request()->hasHeader('X-Inertia-Modal-Redirect')) {
+            // Older versions of Inertia only keep this for the next request after a redirect.
+            if ($flash = Inertia::getFlashed()) {
+                session()->flash(SessionKey::FLASH_DATA, $flash);
+            }
+
+            return response()->noContent()->header('X-Inertia-Modal-Close', 'true');
+        }
+
+        return $url === null ? back() : redirect($url);
+    }
+
+    /**
      * Set the URL for the backdrop page.
      */
     public function baseUrl(string $url): static
