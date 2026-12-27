@@ -22,7 +22,7 @@ use UnitEnum;
 class Modal implements Responsable
 {
     /**
-     * Holds the ID of the visit that was redirected with `openDirectly()`. Every visit has a new
+     * Holds the ID of the visit that was redirected with `withBasePage()`. Every visit has a new
      * one, so it does not have to be removed.
      */
     public const DIRECT_SESSION_KEY = 'inertia-modal.direct';
@@ -32,6 +32,8 @@ class Modal implements Responsable
     protected string $baseUrl;
 
     protected bool $refreshPage = false;
+
+    protected bool $showBasePage = false;
 
     protected bool $forceBase = false;
 
@@ -87,18 +89,21 @@ class Modal implements Responsable
     }
 
     /**
-     * Load the page behind the modal again when the modal opens. Together with `forceBase()`,
-     * the page of the base URL takes its place.
+     * Load the page behind the modal again when the modal opens. With `base: true`, the page of
+     * the base URL takes its place, and the modal closes to that.
      */
-    public function refreshPage(bool $refresh = true): static
+    public function refreshPage(bool $refresh = true, bool $base = false): static
     {
         $this->refreshPage = $refresh;
+        $this->showBasePage = $refresh && $base;
 
         return $this;
     }
 
     /**
      * Always close the modal to its base URL, instead of the page it was opened from.
+     *
+     * @deprecated Use `refreshPage(base: true)`, which also shows the page of the base URL.
      */
     public function forceBase(bool $force = true): static
     {
@@ -138,7 +143,7 @@ class Modal implements Responsable
     /**
      * Whether there is no page on the screen to show the modal over, such as after a refresh,
      * or the client asks for the page behind another modal, which turns out to be this modal.
-     * A redirect with `openDirectly()` asks for the same, such as one from a login page.
+     * A redirect with `withBasePage()` asks for the same, such as one from a login page.
      */
     protected function isOpenedDirectly(): bool
     {
@@ -148,7 +153,7 @@ class Modal implements Responsable
     }
 
     /**
-     * Whether the request follows a redirect with `openDirectly()`.
+     * Whether the request follows a redirect with `withBasePage()`.
      */
     public static function isRedirectedDirectly(): bool
     {
@@ -225,7 +230,7 @@ class Modal implements Responsable
         ];
 
         // The client then always closes the modal to its base URL.
-        if ($this->forceBase) {
+        if ($this->forceBase || $this->showBasePage) {
             $modal['forceBase'] = Inertia::always(true);
         }
 

@@ -724,7 +724,7 @@ test('a page behind the modal that fails, or is not an Inertia page, loads in fu
   assert.equal(shows(), '<p>people</p>')
 })
 
-/** The answer to a form that leads to a modal with `openDirectly()`, which has no key yet. */
+/** The answer to a form that leads to a modal with `withBasePage()`, which has no key yet. */
 const redirected = () => {
   const { props, ...answer } = directPage(item)
 

@@ -42,6 +42,6 @@ Route::middleware(HandleInertiaRequests::class)->group(function () {
     Route::post('invitations/{person}', [InvitationController::class, 'accept'])->name('invitations.accept');
 
     // Only for the tests, since this app has no login. A modal is the page that the user wanted.
-    Route::post('login', fn () => redirect('welcome')->openDirectly());
+    Route::post('login', fn () => redirect('welcome')->withBasePage());
     Route::redirect('welcome', 'tasks/create');
 });

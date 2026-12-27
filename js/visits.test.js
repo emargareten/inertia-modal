@@ -273,7 +273,7 @@ test('a modal that loads in full stays over the page only when the assets have c
   assert.equal(await behind(task, { url: task, method: 'post' }), undefined)
   assert.equal(await behind(task, { url: `${origin}/latest` }), undefined)
 
-  // With `openDirectly()`.
+  // With `withBasePage()`.
   const direct = { 'x-inertia-modal-direct': 'true' }
 
   assert.equal(await behind(task, { url: `${origin}/login`, method: 'post' }, 'new', direct), undefined)

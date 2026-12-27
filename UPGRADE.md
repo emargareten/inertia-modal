@@ -14,6 +14,14 @@
 
 Only check places that call `close()` to hide a modal, and `leave()` some time after the animation: the modal is now gone by then.
 
+Two methods have a replacement. The old ones still work, but go away in v6:
+
+| Before | Now |
+| --- | --- |
+| `->refreshPage()->forceBase()` | `->refreshPage(base: true)` |
+| `->forceBase()` | `->refreshPage(base: true)`, which also shows the base page behind the modal |
+| `redirect(…)->openDirectly()` | `redirect(…)->withBasePage()` |
+
 ## From v4 to v5
 
 When a modal URL is opened directly, v5 shows the modal first, and the browser then loads the page behind it. Modals also no longer render in your layout.
@@ -120,7 +128,7 @@ Check what your modals used from the layout:
 
 Look out for `->missing('modal')` in tests: it now always passes. Change it to `->missing('_modal')`.
 
-The browser now decides where a modal closes to, so `modal.redirectURL` and `modal.redirectStack` are gone. Remove tests that check them, or use `->assertModal(baseUrl: '/users')` if they were about the base URL. To always close a modal to its base URL, use [`forceBase()`](README.md#always-closing-to-the-base-url).
+The browser now decides where a modal closes to, so `modal.redirectURL` and `modal.redirectStack` are gone. Remove tests that check them, or use `->assertModal(baseUrl: '/users')` if they were about the base URL. To always close a modal to its base URL, use [`refreshPage(base: true)`](README.md#always-showing-the-base-page).
 
 Your controllers can still read that URL from the `X-Inertia-Modal-Redirect` header, but only while a modal is open, and no longer in a `GET` request. To close a modal after deleting something, use [`Modal::close()`](README.md#closing-a-modal-from-the-server). Setting the header on a visit no longer changes where the modal closes to.
 
@@ -167,7 +175,7 @@ The first response now only has the modal, and not the page behind it:
 
 **With `refreshPage()`**
 
-- The modal shows first, and the browser then loads the page behind it again. The page keeps its scroll position and state, unless `forceBase()` brings another page or another filter.
+- The modal shows first, and the browser then loads the page behind it again. The page keeps its scroll position and state, unless `base: true` brings another page or another filter.
 - `router.reload()` and `usePoll()` without `only` or `except` no longer load the page behind.
 
 **When the page behind loads props while a modal is open**

@@ -433,19 +433,17 @@ To test the page behind a modal, request its own URL.
 
 ## Advanced
 
-### Always closing to the base URL
+### Always showing the base page
 
-Call `forceBase()` to close a modal to its base URL, no matter where it was opened from:
+Pass `base: true` to `refreshPage()` to show the base page behind the modal, no matter where it was opened from. The modal then also closes to that page:
 
 ```php
 return Inertia::modal('Users/Show', ['user' => $user])
     ->baseUrl('/users')
-    ->forceBase();
+    ->refreshPage(base: true);
 ```
 
-Add `refreshPage()` to also show the base page behind the modal while it is open.
-
-Both methods accept a boolean, such as `->forceBase($user->isGuest())`.
+To only do this sometimes, pass a condition first, such as `->refreshPage($user->isGuest(), base: true)`.
 
 ### Opening a modal without a request
 
@@ -513,7 +511,7 @@ Only `close()` and `leave()` accept `preserveState: false`. In a link or another
 - **When the base URL redirects**, the page that it leads to shows behind the modal.
 - **When the base URL fails**, such as for a user who may not see that page, the browser goes there, so the user sees your error page.
 - **Flash data** from `Inertia::flash()` arrives together with the page, so that your layout can show it.
-- **After logging in**, redirect with `return redirect()->intended('/dashboard')->openDirectly()`. Otherwise a modal opens over the login page. This works for every redirect, except to a URL with a fragment, such as `/users/1#roles`. If the intended URL may not be an Inertia page, such as a download, use `return Inertia::location(redirect()->intended('/dashboard'))` instead, which loads it in full.
+- **After logging in**, redirect with `return redirect()->intended('/dashboard')->withBasePage()`. Otherwise a modal opens over the login page. It does nothing when the redirect leads to a page without a modal, and it doesn't work for a URL with a fragment, such as `/users/1#roles`. If the intended URL may not be an Inertia page, such as a download, use `return Inertia::location(redirect()->intended('/dashboard'))` instead, which loads it in full.
 - **When both set a title** with `<Head>`, the browser shows the one of the page. With Inertia's `serverHead` option, it stays the one of the modal.
 
 ### Server-side rendering
