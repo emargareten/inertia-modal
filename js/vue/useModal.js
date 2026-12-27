@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/vue3'
+import { progress, router, usePage } from '@inertiajs/vue3'
 import { computed, defineAsyncComponent, getCurrentInstance, h, inject, nextTick, provide, ref, watch } from 'vue'
 import { isServerRendered } from '../core/backdropLoader.js'
 import { createModalController } from '../core/modalController.js'
@@ -16,6 +16,7 @@ let rendered = {}
 
 const controller = createModalController({
   router,
+  progress,
   modal: () => modal.value,
   render: (current) => {
     if (!current) {

@@ -108,6 +108,14 @@ const requestSent = async () => {
   }
 }
 
+/** Wait for something that takes a while, such as while a modal animates out. */
+const until = async (condition) => {
+  for (let tries = 0; !condition(); tries++) {
+    assert.ok(tries < 200, `Timed out at ${tab.url}`)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
+
 const countMounts = async (callback) => {
   mounts = 0
   await callback()
@@ -432,13 +440,157 @@ test('the modal opens again when another visit interrupts closing it', async () 
 test('a response that changes the modal while it closes does not open it again', async () => {
   await visit(item)
 
-  server.respond = (request) => partialModalPage(request)
-  router.reload({ only: ['_modal.props.item'] })
+  server.respond = (request) => request.url === list ? UNANSWERED : partialModalPage(request)
   useModal().close()
-  await settle()
+  router.reload({ only: ['_modal.props.item'] })
+  await until(() => currentPage().props._modal.props.item === 'fresh')
 
-  assert.equal(currentPage().props._modal.props.item, 'fresh')
   assert.equal(useModal().show.value, false)
+})
+
+describe('close()', () => {
+  let animations
+
+  /** Close the modal with an animation that runs until it is taken off the list. */
+  const startClosing = async () => {
+    useModal().close()
+    animations.push({ playState: 'running', effect: { getComputedTiming: () => ({ endTime: 200 }) } })
+    await requestSent()
+    await animationFrames()
+  }
+
+  const animationFrames = () => new Promise((resolve) => setTimeout(resolve, 30))
+
+  const finishAnimation = async () => {
+    animations.length = 0
+    await animationFrames()
+    await settle()
+  }
+
+  beforeEach(async () => {
+    animations = []
+    document.getAnimations = () => [...animations]
+    await visit(item)
+    server.requests.length = 0
+  })
+
+  after(() => {
+    delete document.getAnimations
+  })
+
+  test('loads the page behind while the modal animates out, and shows it after that', async () => {
+    const { show, vnode, props } = useModal()
+
+    await startClosing()
+    assert.equal(show.value, false)
+    assert.ok(vnode.value)
+    assert.ok(props.value)
+    assert.equal(tab.url, item)
+    assert.equal(server.requests.length, 1)
+
+    await finishAnimation()
+    assert.ok(!vnode.value)
+    assert.equal(tab.url, list)
+    assert.equal(server.requests.length, 1)
+    assert.equal(server.requests[0].headers['x-inertia-modal-close'], 'true')
+    assert.equal(server.requests[0].headers['x-inertia-modal-hold'], undefined)
+  })
+
+  test('leave() does not wait for the animation, or visit again', async () => {
+    await startClosing()
+    useModal().leave()
+    assert.ok(!useModal().vnode.value)
+
+    useModal().leave()
+    await until(() => tab.url === list)
+    assert.equal(server.requests.length, 1)
+    await finishAnimation()
+  })
+
+  test('leave() with options takes over', async () => {
+    const finished = []
+
+    await startClosing()
+    useModal().leave({ onFinish: (visit) => finished.push(visit.completed) })
+    await finishAnimation()
+
+    assert.equal(tab.url, list)
+    assert.deepEqual(finished, [true])
+    assert.deepEqual(server.requests.map(({ aborted }) => Boolean(aborted)), [true, false])
+  })
+
+  test('leave() that is cancelled keeps the modal open', async () => {
+    await startClosing()
+    useModal().leave({ onBefore: () => false })
+    await finishAnimation()
+
+    assert.equal(tab.url, item)
+    assert.equal(useModal().show.value, true)
+  })
+
+  test('opens the modal again when the page fails to load', async () => {
+    const stop = router.on('networkError', (event) => event.preventDefault())
+
+    server.respond = () => new Error('offline')
+    await startClosing()
+    assert.equal(useModal().show.value, false)
+
+    await finishAnimation()
+    stop()
+    assert.equal(tab.url, item)
+    assert.equal(useModal().show.value, true)
+  })
+
+  test('a request that was sent right before goes through', async () => {
+    const finished = []
+
+    server.respond = (request) => request.method === 'GET' ? respond(request) : partialModalPage({ url: item })
+    router.delete(task, { only: ['_modal.props'], onFinish: (visit) => finished.push(visit.completed) })
+    useModal().close()
+    await until(() => tab.url === list)
+
+    assert.deepEqual(finished, [true])
+    assert.deepEqual(server.requests.map(({ method, url }) => `${method} ${url}`), [`DELETE ${task}`, `GET ${list}`])
+  })
+
+  test('a request that already leads elsewhere is not followed by another visit', async () => {
+    server.respond = () => listPage(home)
+    router.delete(task)
+    useModal().close()
+    await until(() => tab.url === home && !useModal().vnode.value)
+
+    assert.equal(server.requests.length, 1)
+  })
+
+  test('a link that is still loading is not followed', async () => {
+    server.respond = (request) => request.url === task ? UNANSWERED : respond(request)
+    router.visit(task)
+    await requestSent()
+    useModal().close()
+    await until(() => tab.url === list)
+
+    assert.deepEqual(server.requests.map(({ url, aborted }) => [url, Boolean(aborted)]), [[task, true], [list, false]])
+  })
+
+  test('another visit during the animation goes on', async () => {
+    await startClosing()
+    router.visit(task)
+    await until(() => tab.url === task && useModal().show.value)
+
+    await finishAnimation()
+    assert.equal(tab.url, task)
+    assert.equal(useModal().show.value, true)
+  })
+
+  test('going back during the animation goes on', async () => {
+    await startClosing()
+    tab.go(-1)
+    await until(() => tab.url === list)
+
+    await finishAnimation()
+    assert.equal(tab.url, list)
+    assert.ok(!useModal().vnode.value)
+  })
 })
 
 test('a modal of which only a part was loaded is shown', async () => {

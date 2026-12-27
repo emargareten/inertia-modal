@@ -1,5 +1,19 @@
 # Upgrade guide
 
+## From v5.1 to v5.2
+
+`close()` now also goes back to the page behind the modal, once the modal has animated out. Your dialogs keep working, and no longer need to call `leave()` after their animation:
+
+```diff
+-const { show, close, leave } = useModal()
++const { show, close } = useModal()
+
+-<DialogContent @close-auto-focus="show || leave()">
++<DialogContent>
+```
+
+Only check places that call `close()` to hide a modal, and `leave()` some time after the animation: the modal is now gone by then.
+
 ## From v4 to v5
 
 When a modal URL is opened directly, v5 shows the modal first, and the browser then loads the page behind it. Modals also no longer render in your layout.
@@ -101,6 +115,8 @@ Check what your modals used from the layout:
 | Page props | `page.props.modal` | `page.props._modal` |
 | Tests | `->where('modal.props.user.id', 1)` | `->where('_modal.props.user.id', 1)` |
 | | `->assertModal(baseURL: '/users')` | `->assertModal(baseUrl: '/users')` |
+
+`close()` now goes back to the page by itself, so a dialog no longer has to call `redirect()` after its animation.
 
 Look out for `->missing('modal')` in tests: it now always passes. Change it to `->missing('_modal')`.
 

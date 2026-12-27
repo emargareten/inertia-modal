@@ -1,4 +1,4 @@
-import { usePage, router, App, http } from '@inertiajs/react';
+import { usePage, router, progress, App, http } from '@inertiajs/react';
 import { useSyncExternalStore, useLayoutEffect, createElement, Suspense, useState, useEffect, Component, StrictMode, cloneElement, Fragment } from 'react';
 
 const path = (name) => name === undefined ? '_modal.props' : `_modal.props.${name}`;
@@ -14,6 +14,9 @@ const path = (name) => name === undefined ? '_modal.props' : `_modal.props.${nam
 const modalData = (names) => Array.isArray(names) ? names.map(path) : path(names);
 
 const CLOSE_HEADER = 'X-Inertia-Modal-Close';
+
+// Holds back the answer to a visit until a modal has animated out. It does not leave the browser.
+const HOLD_HEADER = 'X-Inertia-Modal-Hold';
 
 // Tells where to load props of the page behind the modal from. It does not leave the browser.
 const BACKDROP_HEADER = 'X-Inertia-Modal-Backdrop';
@@ -1230,14 +1233,21 @@ const sendToPages = ({ http, page: currentPage, onResponse }) => {
 
   const send = async (config) => {
     const page = currentPage();
-    const headers = { ...config.headers };
+    const { [HOLD_HEADER]: hold = (answer) => answer, ...headers } = config.headers ?? {};
 
     // Other requests of the app may go to another site, which may refuse a header it doesn't know.
     if (headers['X-Inertia']) {
       headers[VISIT_HEADER] = newKey();
     }
 
-    return onResponse(await client.request({ ...config, headers }), headers, page)
+    const response = await hold(client.request({ ...config, headers }));
+
+    // Older versions of Inertia still take the answer to a visit that was cancelled after it arrived.
+    if (config.signal?.aborted) {
+      return new Promise(() => {})
+    }
+
+    return onResponse(response, headers, page)
   };
 
   const request = async (config) => {
@@ -2711,6 +2721,58 @@ const followPages = (router) => {
   router.on('error', follow);
 };
 
+// A dialog may take a few frames to start its animation, such as Vue's `<Transition>`.
+const IDLE_FRAMES = 3;
+
+// For a page that keeps animating.
+const TIMEOUT = 2000;
+
+const animations = () => document.getAnimations?.() ?? [];
+
+const isRunning = (animation) => animation.playState === 'running'
+  && animation.effect?.getComputedTiming().endTime !== Infinity;
+
+// Inertia's progress bar is there but hidden while a modal animates out.
+const isVisible = ({ target }) => target.checkVisibility?.() ?? true;
+
+// A tab in the background gets no frames.
+const nextFrame = () => new Promise((resolve) => {
+  const timeout = setTimeout(resolve, 100);
+
+  window.requestAnimationFrame(() => {
+    clearTimeout(timeout);
+    resolve();
+  });
+});
+
+/**
+ * Wait until everything on the page that starts to animate from now on is done. An animation in
+ * JavaScript changes the style of an element with every frame.
+ */
+const afterAnimations = async () => {
+  // A dialog may pause an animation, or keep it once it is done, and play it again to close.
+  const before = new Set(animations().filter(isRunning));
+  const until = performance.now() + TIMEOUT;
+  let isStyled = false;
+
+  const observer = window.MutationObserver && new window.MutationObserver((changes) => {
+    isStyled ||= changes.some(isVisible);
+  });
+
+  observer?.observe(document, { attributeFilter: ['style'], subtree: true });
+
+  for (let idle = 0; idle < IDLE_FRAMES && performance.now() < until;) {
+    await nextFrame();
+
+    const isAnimating = isStyled || animations().some((animation) => !before.has(animation) && isRunning(animation));
+
+    idle = isAnimating ? 0 : idle + 1;
+    isStyled = false;
+  }
+
+  observer?.disconnect();
+};
+
 /**
  * Turn a plain `false` into a callback. Inertia also uses `false` when a visit does not have
  * the option, which is why visits that close a modal keep the page then.
@@ -2721,27 +2783,72 @@ const explicitFalse = (options, name) => options[name] === false && { [name]: ()
  * Decide when the modal of the page shows, apart from how a framework renders it. The
  * framework calls `update()` whenever the modal of the page changes.
  *
- * - `router`: Inertia's router, as the adapter of the framework exports it.
+ * - `router` and `progress`: Inertia's router and progress bar, as the adapter of the framework
+ *   exports them.
  * - `modal()`: the modal of the page.
  * - `render(modal)`: render the modal, or nothing for `null`.
  * - `show(visible)`: show or hide the modal that is rendered, such as with a transition.
  * - `afterRender(callback)`: run the callback once the framework rendered the modal.
  */
-const createModalController = ({ router, modal, render, show, afterRender }) => {
+const createModalController = ({ router, progress, modal, render, show, afterRender }) => {
   let closedKey;
+  let isRendered = false;
+
+  // Removes the modal that is animating out.
+  let finishHiding;
+
+  // Cancels the visit that `close()` started.
+  let cancelClosing;
+
+  // Whether a visit is on its way that sends something, such as a form.
+  let isSending = false;
+
+  for (const [event, started] of [['start', true], ['finish', false]]) {
+    router.on(event, ({ detail: { visit } }) => {
+      if (!visit.async) {
+        isSending = started && visit.method !== 'get';
+      }
+    });
+  }
 
   const isClosed = () => closedKey !== undefined && closedKey === modal()?.key;
 
-  const close = () => {
-    closedKey = modal()?.key;
+  const remove = () => {
+    isRendered = false;
+    finishHiding = undefined;
+    render(null);
+  };
+
+  /**
+   * Hide the modal, and remove it once it has animated out.
+   */
+  const hide = () => {
+    if (!isRendered || finishHiding) {
+      return show(false)
+    }
+
+    const hidden = new Promise((resolve) => {
+      const finish = finishHiding = () => {
+        if (finishHiding === finish) {
+          remove();
+        }
+
+        resolve();
+      };
+
+      afterAnimations().then(finish);
+    });
+
     show(false);
+
+    return hidden
   };
 
   const update = () => {
     const current = modal();
 
     if (!current?.component) {
-      return close()
+      return hide()
     }
 
     // A response may still change the props of a modal that is closing.
@@ -2750,6 +2857,8 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
     }
 
     closedKey = undefined;
+    finishHiding = undefined;
+    isRendered = true;
     render(current);
     afterRender(() => show(Boolean(modal()) && !isClosed()));
   };
@@ -2765,9 +2874,9 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
   };
 
   /**
-   * Run the callback after the visit that interrupted another one.
+   * Run the callback after the visit that is on its way, or the one that interrupts it.
    */
-  const afterInterruption = (callback) => {
+  const afterVisit = (callback) => {
     const stopListening = router.on('finish', ({ detail: { visit } }) => {
       // Async visits, such as polling, do not interrupt others.
       if (!visit.async && !visit.interrupted) {
@@ -2779,20 +2888,11 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
 
   /**
    * Visit the close URL of the modal, or the page behind it when that was loaded with other
-   * data while the modal was open, and drop the modal from the browser history,
-   * so that going back does not open it again. Pass `replace: false` to keep it.
+   * data while the modal was open, and drop the modal from the browser history.
    *
-   * The modal stays open when the visit is cancelled, and opens again when it fails.
-   *
-   * @param {import('@inertiajs/core').VisitOptions} options
+   * Tells whether the visit started. The modal opens again when it fails.
    */
-  const leave = (options = {}) => {
-    const current = modal();
-
-    if (!current) {
-      return render(null)
-    }
-
+  const visitPageBehind = (current, options) => {
     const { key } = current;
     const url = closeURL(current);
     let before;
@@ -2806,7 +2906,7 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
       ...explicitFalse(options, 'preserveScroll'),
       headers: { ...options.headers, [CLOSE_HEADER]: 'true' },
       onFinish: (visit) => {
-        visit.interrupted ? afterInterruption(() => reopen(key)) : reopen(key);
+        visit.interrupted ? afterVisit(() => reopen(key)) : reopen(key);
 
         return options.onFinish?.(visit)
       },
@@ -2816,11 +2916,91 @@ const createModalController = ({ router, modal, render, show, afterRender }) => 
 
     // Inertia fires no event when the `onBefore` callback cancels the visit.
     if (!before || before.defaultPrevented) {
-      return reopen(key)
+      return false
     }
 
     closedKey = key;
-    render(null);
+
+    return true
+  };
+
+  /**
+   * Hold back the answer to a request until the modal is hidden. The progress bar of Inertia only
+   * shows when the answer takes longer than that.
+   */
+  const holdAnswer = async (request, hidden) => {
+    let isAnswered = false;
+    const answered = () => {
+      isAnswered = true;
+    };
+
+    request.then(answered, answered);
+
+    // The modal hides right after the visit started.
+    await null;
+    await hidden();
+
+    if (!isAnswered) {
+      progress.reveal(true);
+    }
+
+    return request
+  };
+
+  /**
+   * Close the modal. The page behind it loads while the modal animates out, and shows after that.
+   *
+   * The modal stays open when the visit is cancelled, and opens again when it fails.
+   */
+  const close = () => {
+    const current = modal();
+
+    if (!current || isClosed()) {
+      return
+    }
+
+    let hidden;
+
+    const visit = () => visitPageBehind(modal(), {
+      headers: { [HOLD_HEADER]: (request) => holdAnswer(request, () => hidden) },
+      showProgress: false,
+      onCancelToken: ({ cancel }) => {
+        cancelClosing = cancel;
+      },
+    });
+
+    // Let a request go through that the modal just sent, such as to delete something.
+    if (isSending) {
+      closedKey = current.key;
+      hidden = hide();
+      afterVisit(() => isClosed() && closedKey === current.key && (visit() || reopen(current.key)));
+    } else if (visit()) {
+      hidden = hide();
+    }
+  };
+
+  /**
+   * Close the modal without waiting until it has animated out. With options, this takes over from
+   * a `close()` before it. Pass `replace: false` to keep the modal in the browser history.
+   *
+   * @param {import('@inertiajs/core').VisitOptions} options
+   */
+  const leave = (options = {}) => {
+    const current = modal();
+
+    if (!current) {
+      return remove()
+    }
+
+    if (isClosed()) {
+      if (!Object.keys(options).length) {
+        return finishHiding?.()
+      }
+
+      cancelClosing?.();
+    }
+
+    visitPageBehind(current, options) ? remove() : reopen(current.key);
   };
 
   return { update, close, leave }
@@ -2838,6 +3018,7 @@ const setState = (changes) => {
 
 const controller = createModalController({
   router,
+  progress,
   modal: () => currentPage()?.props?._modal,
   render: (modal) => setState(modal ? { modal, renders: state.renders + 1 } : { modal }),
   show: (visible) => setState({ show: visible }),
@@ -2874,9 +3055,8 @@ const useModalState = () => {
 
 /**
  * The modal on the screen: whether it shows, the props of the modal of the page, and how to
- * close it. `close()` hides it, such as for a transition, and `leave()` visits the URL it
- * closes to. The props come from the page that React renders, like in Vue, so they are the
- * same on the server, and follow every page.
+ * close it. The props come from the page that React renders, like in Vue, so they are the same
+ * on the server, and follow every page.
  */
 const useModal = () => {
   const { show } = useModalState();

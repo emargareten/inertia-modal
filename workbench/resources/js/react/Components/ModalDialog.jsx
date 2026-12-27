@@ -1,14 +1,11 @@
 import { Dialog, DialogPanel, DialogTitle, Transition, TransitionChild } from '@headlessui/react'
 import { useModal } from 'inertia-modal/react'
 
-/**
- * A modal as a dialog. It leaves the modal once it has animated out.
- */
 export default function ModalDialog({ title, children }) {
-  const { show, close, leave } = useModal()
+  const { show, close } = useModal()
 
   return (
-    <Transition appear show={show} afterLeave={() => leave()}>
+    <Transition appear show={show}>
       <Dialog className="relative z-30" onClose={close}>
         <TransitionChild>
           <div className="fixed inset-0 bg-tile-950/45 transition duration-200 data-closed:opacity-0 data-leave:duration-150" />

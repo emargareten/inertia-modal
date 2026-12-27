@@ -4,7 +4,7 @@ import { onMounted, onUnmounted } from 'vue'
 
 defineProps({ label: String })
 
-const { show, close, leave } = useModal()
+const { show, close } = useModal()
 
 // Escape clears a search field, such as the one of the page next to the panel.
 const closeOnEscape = (event) => event.key === 'Escape' && event.target.type !== 'search' && close()
@@ -23,7 +23,6 @@ onUnmounted(() => window.removeEventListener('keydown', closeOnEscape))
     enter-from-class="translate-x-6 opacity-0"
     leave-active-class="transition duration-150 ease-in"
     leave-to-class="translate-x-6 opacity-0"
-    @after-leave="leave()"
   >
     <aside
       v-if="show"

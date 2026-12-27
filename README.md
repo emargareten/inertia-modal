@@ -163,12 +163,12 @@ import { useModal } from 'inertia-modal/vue'
 
 defineProps({ user: Object })
 
-const { show, close, leave } = useModal()
+const { show, close } = useModal()
 </script>
 
 <template>
   <Dialog :open="show" @update:open="close">
-    <DialogContent @close-auto-focus="show || leave()">
+    <DialogContent>
       <DialogTitle>{{ user.name }}</DialogTitle>
       <p>{{ user.email }}</p>
     </DialogContent>
@@ -183,11 +183,10 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useModal } from 'inertia-modal/react'
 
 export default function Show({ user }) {
-  const { show, close, leave } = useModal()
+  const { show, close } = useModal()
 
   return (
-    // With Radix, use `onCloseAutoFocus={() => show || leave()}` on `DialogContent` instead of `onOpenChangeComplete`.
-    <Dialog open={show} onOpenChange={close} onOpenChangeComplete={(open) => open || leave()}>
+    <Dialog open={show} onOpenChange={close}>
       <DialogContent>
         <DialogTitle>{user.name}</DialogTitle>
         <p>{user.email}</p>
@@ -200,15 +199,17 @@ export default function Show({ user }) {
 This is just an example. You can use any other dialog, or write your own, with what `useModal()` gives you:
 
 - `show`: whether the modal should be visible
-- `close()`: hides the modal, by setting `show` to `false`
-- `leave()`: removes the modal, and goes back to the page that it was opened from. Call it once the modal is hidden.
+- `close()`: closes the modal, and goes back to the page that it was opened from
+- `leave()`: does the same without an animation, and takes options
 - `props`: the props of the modal
 
 In Vue, `show` and `props` are refs. The rest of the examples use Vue, but everything is the same in React, with imports from `inertia-modal/react`.
 
 ### Closing a modal
 
-`leave()` is a visit to the page that the modal was opened from, which loads its new props. When the modal was opened directly, such as from a shared link, it goes to the base URL. You can pass the [visit options](https://inertiajs.com/manual-visits) of Inertia:
+`close()` sets `show` to `false`, and waits until the modal has animated out. Meanwhile, it loads the new props of the page that the modal was opened from. When the modal was opened directly, such as from a shared link, it goes to the base URL.
+
+`leave()` removes the modal at once. You can pass the [visit options](https://inertiajs.com/manual-visits) of Inertia:
 
 ```js
 leave({ onSuccess: () => console.log('Closed') })

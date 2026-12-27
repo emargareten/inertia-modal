@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react'
+import { progress, router, usePage } from '@inertiajs/react'
 import { useSyncExternalStore } from 'react'
 import { isDirect, isServerRendered } from '../core/backdropLoader.js'
 import { createModalController } from '../core/modalController.js'
@@ -16,6 +16,7 @@ const setState = (changes) => {
 
 export const controller = createModalController({
   router,
+  progress,
   modal: () => currentPage()?.props?._modal,
   render: (modal) => setState(modal ? { modal, renders: state.renders + 1 } : { modal }),
   show: (visible) => setState({ show: visible }),
@@ -52,9 +53,8 @@ export const useModalState = () => {
 
 /**
  * The modal on the screen: whether it shows, the props of the modal of the page, and how to
- * close it. `close()` hides it, such as for a transition, and `leave()` visits the URL it
- * closes to. The props come from the page that React renders, like in Vue, so they are the
- * same on the server, and follow every page.
+ * close it. The props come from the page that React renders, like in Vue, so they are the same
+ * on the server, and follow every page.
  */
 export const useModal = () => {
   const { show } = useModalState()
