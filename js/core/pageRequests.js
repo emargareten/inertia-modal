@@ -1,5 +1,5 @@
-import { leftOutBy } from './backdrop.js'
-import { BACKDROP_HEADER, DIRECT_HEADER, HOLD_HEADER, VISIT_HEADER } from './modalHeaders.js'
+import { leftOutBy, pageBehind, valueAt } from './backdrop.js'
+import { BACKDROP_HEADER, CLOSE_HEADER, DIRECT_HEADER, HOLD_HEADER, KEEP_HEADER, VISIT_HEADER } from './modalHeaders.js'
 import { newKey } from './modalKey.js'
 import { rememberNextModal } from './rememberedModal.js'
 import { readLazily } from './response.js'
@@ -57,6 +57,15 @@ const hasNewAssets = ({ headers }, { method, url }, page) => {
 }
 
 /**
+ * Whether a request loads props that the page already has again, such as after a change.
+ */
+const loadsAgain = (headers, { props }) => {
+  const names = headers['X-Inertia-Partial-Data']?.split(',')
+
+  return !names || names.some((name) => valueAt(props, name) !== undefined)
+}
+
+/**
  * Have the requests for props of the page behind a modal go to the URL of that page. They hold
  * it in a header, with anything else to know about the request, which does not leave the browser.
  *
@@ -65,10 +74,13 @@ const hasNewAssets = ({ headers }, { method, url }, page) => {
  * and does not take the response for one that leaves the modal.
  *
  * `onResponse()` gets every response, before Inertia does, with the headers of its request and
- * the page that was on the screen then.
+ * the page that was on the screen then. `backdropLoader` loads the page behind a modal.
  */
-export const sendToPages = ({ http, page: currentPage, onResponse }) => {
+export const sendToPages = ({ http, page: currentPage, backdropLoader, onResponse }) => {
   const client = http.getClient()
+
+  // How many requests load props of the page behind the modal again.
+  let reloads = 0
 
   const read = (data, part) => {
     const page = currentPage()
@@ -98,16 +110,33 @@ export const sendToPages = ({ http, page: currentPage, onResponse }) => {
     return stayAtModal(readLazily(response, () => read(data, part)), part.url)
   }
 
+  /**
+   * Close a modal to the page behind it, which only comes from the server when it has to. That
+   * also cancels the requests for props of the page, so those come along then.
+   */
+  const closeModal = async (config, keep) => {
+    const isWholePage = !config.headers['X-Inertia-Partial-Component']
+
+    return isWholePage && await backdropLoader.canCloseTo(config.url, keep)
+      ? readLazily({ status: 200, headers: { 'x-inertia': 'true' } }, () => pageBehind(currentPage()))
+      : client.request(config)
+  }
+
   const send = async (config) => {
     const page = currentPage()
-    const { [HOLD_HEADER]: hold = (answer) => answer, ...headers } = config.headers ?? {}
+    const { [HOLD_HEADER]: hold = (answer) => answer, [KEEP_HEADER]: keep, ...headers } = config.headers ?? {}
 
     // Other requests of the app may go to another site, which may refuse a header it doesn't know.
     if (headers['X-Inertia']) {
       headers[VISIT_HEADER] = newKey()
     }
 
-    const response = await hold(client.request({ ...config, headers }))
+    if (config.method !== 'get') {
+      backdropLoader.outdate()
+    }
+
+    const request = { ...config, headers }
+    const response = await hold(headers[CLOSE_HEADER] ? closeModal(request, keep && reloads === 0) : client.request(request))
 
     // Older versions of Inertia still take the answer to a visit that was cancelled after it arrived.
     if (config.signal?.aborted) {
@@ -141,6 +170,10 @@ export const sendToPages = ({ http, page: currentPage, onResponse }) => {
       return part.load((url) => load(url).catch((error) => error.response ?? Promise.reject(error)))
     }
 
+    const reloaded = loadsAgain(headers, currentPage()) ? 1 : 0
+
+    reloads += reloaded
+
     try {
       return receive(await load(part.url), part)
     } catch (error) {
@@ -149,6 +182,8 @@ export const sendToPages = ({ http, page: currentPage, onResponse }) => {
       }
 
       throw error
+    } finally {
+      reloads -= reloaded
     }
   }
 

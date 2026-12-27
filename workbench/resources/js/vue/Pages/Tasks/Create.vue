@@ -21,7 +21,7 @@ const save = () => form.post('/tasks', { only: [modalData()], onSuccess: close }
     <form class="mt-5 space-y-4" @submit.prevent="save">
       <TaskFields :form="form" :people="people" />
       <div class="flex justify-end gap-2 pt-2">
-        <button type="button" class="button-quiet" @click="close">Cancel</button>
+        <button type="button" class="button-quiet" @click="close({ refresh: false })">Cancel</button>
         <button type="submit" class="button" :disabled="form.processing">Add task</button>
       </div>
     </form>

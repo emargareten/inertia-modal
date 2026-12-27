@@ -23,7 +23,7 @@ export default function Create({ people }) {
         <form className="mt-5 space-y-4" onSubmit={save}>
           <TaskFields form={form} people={people} />
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" className="button-quiet" onClick={close}>Cancel</button>
+            <button type="button" className="button-quiet" onClick={() => close({ refresh: false })}>Cancel</button>
             <button type="submit" className="button" disabled={form.processing}>Add task</button>
           </div>
         </form>

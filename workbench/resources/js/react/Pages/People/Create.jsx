@@ -28,7 +28,7 @@ export default function Create() {
             {form.errors.role && <span className="mt-1 block text-red-700">{form.errors.role}</span>}
           </label>
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" className="button-quiet" onClick={close}>Cancel</button>
+            <button type="button" className="button-quiet" onClick={() => close({ refresh: false })}>Cancel</button>
             <button type="submit" className="button" disabled={form.processing}>Add person</button>
           </div>
         </form>

@@ -25,7 +25,7 @@ const save = () => form.post('/people', { only: [modalData()], onSuccess: close 
         <span v-if="form.errors.role" class="mt-1 block text-red-700">{{ form.errors.role }}</span>
       </label>
       <div class="flex justify-end gap-2 pt-2">
-        <button type="button" class="button-quiet" @click="close">Cancel</button>
+        <button type="button" class="button-quiet" @click="close({ refresh: false })">Cancel</button>
         <button type="submit" class="button" :disabled="form.processing">Add person</button>
       </div>
     </form>

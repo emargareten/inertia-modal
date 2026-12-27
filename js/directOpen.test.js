@@ -111,6 +111,9 @@ const shows = () => screen.innerHTML.replace(/<!---->|<dialog>[^<]* hidden<\/dia
 
 const requested = () => server.requests.map(({ url }) => path(url))
 
+// Older versions of Inertia cancel the request for the page when the modal closes.
+const answered = () => server.requests.filter(({ aborted }) => !aborted).map(({ url }) => path(url))
+
 const visit = async (url, options) => {
   router.visit(url, options)
   await settle()
@@ -397,6 +400,60 @@ test('the modal can close before the page behind it arrives', async () => {
 
   assert.equal(shows(), '<main><p>items A B</p></main>')
   assert.equal(tab.url, list)
+  assert.deepEqual(answered(), ['/items'])
+})
+
+test('the modal can close before the page that its base URL redirects to arrives', async () => {
+  responses[list] = () => page('Items/Index', `${list}?status=open`, { items: 'A B' })
+  const release = holdBack(list)
+
+  await open(item)
+  current.leave()
+  await settle()
+  await release()
+
+  assert.equal(shows(), '<main><p>items A B</p></main>')
+  assert.equal(tab.url, `${list}?status=open`)
+  assert.deepEqual(answered(), ['/items'])
+})
+
+test('closing to the modal beneath does not wait for the page behind both', async () => {
+  const release = holdBack(list)
+
+  await open(item)
+  await visit(`${origin}/items/2`, { headers: { 'X-Inertia-Modal-Return': 'true' } })
+  current.leave()
+  await settle()
+  assert.equal(shows(), '<dialog>/items/1</dialog>')
+
+  await release()
+  assert.equal(shows(), '<main><p>items A B</p></main><dialog>/items/1</dialog>')
+})
+
+test('a page that is on its way is loaded again when it may miss something', async () => {
+  const closings = {
+    'a form was sent': () => {
+      router.put(item, {}, { onSuccess: () => current.leave() })
+    },
+    'only a part is wanted': () => current.leave({ only: ['items'] }),
+    'other data is wanted': () => current.leave({ data: { status: 'open' } }),
+  }
+
+  for (const [name, closeModal] of Object.entries(closings)) {
+    responses[list] = listPage
+    responses[item] = modalResponse
+    const release = holdBack(list)
+
+    await open(item)
+    server.requests.length = 0
+    responses[list] = () => page('Items/Index', list, { items: 'C D' })
+    closeModal()
+    await settle()
+    await release()
+
+    assert.equal(shows(), '<main><p>items C D</p></main>', name)
+    assert.equal(requested().filter((url) => url !== '/items/1').length, 1, name)
+  }
 })
 
 test('another modal can open before the page behind the first one arrives', async () => {

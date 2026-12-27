@@ -37,6 +37,28 @@ test('the list keeps loading behind a modal, and stays as it is when that closes
   expect(await page.evaluate(() => [window.fewest, window.scrollY - window.position])).toEqual([45, 0])
 })
 
+test('cancelling a form shows the list as it is, without a request', async ({ page }) => {
+  const dialog = page.getByRole('dialog', { name: 'Add a task' })
+  const requests = []
+
+  await page.goto('/tasks')
+  await scrollToEnd(page, 30)
+  await page.getByRole('link', { name: 'Add task' }).click()
+  await expect(dialog.getByLabel('Title')).toBeVisible()
+
+  page.on('request', (request) => 'x-inertia' in request.headers() && requests.push(request.url()))
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL('/tasks')
+  await expect(taskList(page)).toHaveCount(30)
+  expect(requests).toEqual([])
+
+  await scrollToEnd(page, 45)
+  await page.goBack()
+  await expect(page).not.toHaveURL(/tasks/)
+})
+
 test('the page behind a modal can be filtered', async ({ page }) => {
   await page.goto('/tasks')
   await openTask(page, 'Open the doors')

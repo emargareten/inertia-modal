@@ -7,10 +7,13 @@ All notable changes to `inertia-modal` will be documented in this file.
 ### Added
 
 - `openModal()`, which opens a modal without a request, for modals that need nothing from the server.
+- `close({ refresh: false })`, which closes a modal without loading the page behind it again, such as for a "Cancel" button.
+- `close({ visitOptions: { … } })`, which passes visit options on, like `leave()` does.
 
 ### Changed
 
 - `close()` now also goes back to the page behind the modal, once the modal has animated out. Dialogs no longer need to call `leave()` for that, and the page loads during the animation. See the [upgrade guide](UPGRADE.md#from-v51-to-v52) if you call `close()` to only hide a modal.
+- The page behind a modal loads only once when the modal closes while that page is still on its way.
 
 ## [v5.1.0](https://github.com/emargareten/inertia-modal/compare/v5.0.0...v5.1.0) - 2026-12-25
 

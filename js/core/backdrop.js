@@ -246,6 +246,27 @@ export const applyBackdrop = (currentPage, response, headers = {}) => {
 }
 
 /**
+ * The page behind the modal as it is on the screen, as if the server answered with it. What did
+ * not load yet, such as deferred props, loads then.
+ */
+export const pageBehind = (page) => {
+  const { component, version, encryptHistory, props } = page
+  const { _modal, ...pageProps } = props
+  const metadata = [...PAGE_METADATA, 'initialDeferredProps'].map((key) => [key, withoutModalPaths(page[key])])
+
+  return {
+    component,
+    version,
+    encryptHistory,
+    ...Object.fromEntries(metadata),
+    deferredProps: withoutModalPaths(missingDeferredProps(page)),
+    // The errors are the ones of a form in the modal.
+    props: { ...pageProps, errors: {} },
+    url: backdropURL(page),
+  }
+}
+
+/**
  * The page on the screen without the page behind its modal, which loads again, as if the modal
  * was opened directly. What came with the modal stays, such as shared props with flashed data.
  */

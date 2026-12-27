@@ -673,6 +673,22 @@ test('items that move to an earlier page in between show as they are now', async
   assert.deepEqual(shownTitles().slice(0, 2), newTitles(2, 3))
 })
 
+test('a list keeps all its pages without a request when the page does not load again', async () => {
+  await loadNext(2)
+  await openModal()
+  server.requests.length = 0
+  useModal().close({ refresh: false })
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  await settle()
+
+  assert.equal(tab.url, list)
+  assert.equal(server.requests.length, 0)
+  assert.deepEqual(shownIds(), [1, 2, 3, 4, 5, 6])
+
+  await loadNext()
+  assert.deepEqual(shownIds(), [1, 2, 3, 4, 5, 6, 7, 8])
+})
+
 test('a list with a single page needs no other requests', async () => {
   await openModal()
   server.requests = []
