@@ -610,6 +610,22 @@ describe('close()', () => {
     assert.deepEqual(currentPage().props, { items: [1, 2], errors: {}, _modal: null })
   })
 
+  test('refresh: false also loads nothing with visit options for what to load', async () => {
+    for (const names of [{ only: ['items'] }, { except: ['stats'] }, { reset: ['items'] }]) {
+      server.respond = (request) => request.url === list ? listPage(list, { props: { items: [1], stats: 5, errors: {} }, mergeProps: ['items'] }) : modalPage(request)
+      await visit(list)
+      await visit(item)
+      server.requests.length = 0
+
+      useModal().close({ refresh: false, visitOptions: names })
+      await until(() => tab.url === list)
+      await settle()
+
+      assert.equal(server.requests.length, 0)
+      assert.deepEqual(currentPage().props, { items: [1], stats: 5, errors: {}, _modal: null })
+    }
+  })
+
   test('refresh: false loads what it can not show yet', async () => {
     const closes = async (url) => {
       server.requests.length = 0

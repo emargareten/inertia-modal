@@ -202,6 +202,8 @@ export const createModalController = ({ router, progress, modal, render, show, a
 
     const visit = () => visitPageBehind(modal(), {
       ...visitOptions,
+      // These are for the refresh, and would have the page load even without one.
+      ...(!refresh && { only: [], except: [], reset: [] }),
       headers: {
         ...visitOptions.headers,
         [HOLD_HEADER]: (request) => holdAnswer(request, () => hidden, visitOptions.showProgress),
