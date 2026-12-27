@@ -7,6 +7,7 @@ All notable changes to `inertia-modal` will be documented in this file.
 ### Added
 
 - `openModal()`, which opens a modal without a request, for modals that need nothing from the server.
+- `Modal::close()`, which closes a modal from the server, such as after deleting what it shows.
 - `close({ refresh: false })`, which closes a modal without loading the page behind it again, such as for a "Cancel" button.
 - `close({ visitOptions: { … } })`, which passes visit options on, like `leave()` does.
 

@@ -13,6 +13,7 @@ const path = (name) => name === undefined ? '_modal.props' : `_modal.props.${nam
  */
 const modalData = (names) => Array.isArray(names) ? names.map(path) : path(names);
 
+// Tells that a visit closes the modal. The server answers with it to have the browser close the modal.
 const CLOSE_HEADER = 'X-Inertia-Modal-Close';
 
 // Holds back the answer to a visit until a modal has animated out. It does not leave the browser.
@@ -564,6 +565,16 @@ const pageBehind = (page) => {
     url: backdropURL(page),
   }
 };
+
+/**
+ * The page as it is, for a request whose answer has no page.
+ */
+const unchanged = (page) => ({
+  ...page,
+  ...Object.fromEntries([...MERGE_METADATA, 'deferredProps'].map((key) => [key, undefined])),
+  flash: {},
+  props: { ...page.props, errors: {} },
+});
 
 /**
  * The page on the screen without the page behind its modal, which loads again, as if the modal
@@ -2607,8 +2618,9 @@ const isStillShown = (page, latest) => page.component === latest.component
  *   nothing before the app mounts.
  * - `onModalChange(callback)`: call back when the modal of the page changes, also on a
  *   visit that replaces the history entry, for which Inertia fires no event.
+ * - `closeModal()`: close the modal on the screen.
  */
-const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
+const followVisits = ({ router, http, page: currentPage, onModalChange, closeModal }) => {
   const infiniteScroll = createInfiniteScroll({ router, page: currentPage });
   const pageProps = createPageProps({ router, page: currentPage });
   const backdropLoader = createBackdropLoader({ router, page: currentPage, onModalChange });
@@ -2645,6 +2657,13 @@ const followVisits = ({ router, http, page: currentPage, onModalChange }) => {
 
   const onResponse = (response, headers, requestedFrom) => {
     const page = currentPage();
+
+    if (CLOSE_HEADER.toLowerCase() in response.headers) {
+      closeModal();
+      response.headers['x-inertia'] = 'true';
+
+      return readLazily(response, () => unchanged(currentPage()))
+    }
 
     if ('x-inertia-modal' in response.headers) {
       const { data } = response;
@@ -3297,7 +3316,7 @@ const setupModal = (app, { wrapper, resolve } = {}) => {
 
     // A modal may already close in a layout effect, which React runs before the one of `<Modals>`.
     showsPage(initialPage);
-    followVisits({ router, http, page: currentPage, onModalChange });
+    followVisits({ router, http, page: currentPage, onModalChange, closeModal: controller.close });
     followPages(router);
   }
 

@@ -36,6 +36,7 @@ Route::middleware(HandleInertiaRequests::class)->group(function () {
     // Forms.
     Route::post('tasks', [TaskController::class, 'store'])->name('tasks.store');
     Route::put('tasks/{task}', [TaskController::class, 'update'])->name('tasks.update');
+    Route::delete('tasks/{task}', [TaskController::class, 'destroy'])->name('tasks.destroy');
     Route::post('tasks/{task}/comments', [CommentController::class, 'store'])->name('comments.store');
     Route::post('people', [PersonController::class, 'store'])->name('people.store');
     Route::post('invitations/{person}', [InvitationController::class, 'accept'])->name('invitations.accept');

@@ -6,7 +6,7 @@ import { setResolver } from '../core/resolver.js'
 import { followVisits } from '../core/visits.js'
 import { Modals } from './Modals.js'
 import { currentPage, followPages, onModalChange, showsPage } from './page.js'
-import { startWith } from './useModal.js'
+import { controller, startWith } from './useModal.js'
 
 /**
  * Set up modals. Takes the element of Inertia's `App` and returns one that renders the modals
@@ -45,7 +45,7 @@ export const setupModal = (app, { wrapper, resolve } = {}) => {
 
     // A modal may already close in a layout effect, which React runs before the one of `<Modals>`.
     showsPage(initialPage)
-    followVisits({ router, http, page: currentPage, onModalChange })
+    followVisits({ router, http, page: currentPage, onModalChange, closeModal: controller.close })
     followPages(router)
   }
 

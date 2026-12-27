@@ -46,6 +46,8 @@ export default function Show({ task, comments }) {
     })
   }
 
+  const remove = () => router.delete(`/tasks/${task.id}`)
+
   const send = (event) => {
     event.preventDefault()
 
@@ -63,6 +65,7 @@ export default function Show({ task, comments }) {
         <div className="flex items-center gap-2">
           <button type="button" className="button-quiet" onClick={toggle}>{task.done ? 'Reopen' : 'Mark as done'}</button>
           <Link href={`/tasks/${task.id}/edit`} headers={returnHere} className="button-quiet">Edit</Link>
+          <button type="button" className="button-quiet" onClick={remove}>Delete</button>
           <button type="button" className="ml-auto cursor-pointer rounded-md px-2 py-1 text-sm text-tile-500 hover:text-tile-950" onClick={close}>Close</button>
         </div>
 

@@ -267,6 +267,16 @@ export const pageBehind = (page) => {
 }
 
 /**
+ * The page as it is, for a request whose answer has no page.
+ */
+export const unchanged = (page) => ({
+  ...page,
+  ...Object.fromEntries([...MERGE_METADATA, 'deferredProps'].map((key) => [key, undefined])),
+  flash: {},
+  props: { ...page.props, errors: {} },
+})
+
+/**
  * The page on the screen without the page behind its modal, which loads again, as if the modal
  * was opened directly. What came with the modal stays, such as shared props with flashed data.
  */

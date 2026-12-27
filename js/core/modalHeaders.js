@@ -1,3 +1,4 @@
+// Tells that a visit closes the modal. The server answers with it to have the browser close the modal.
 export const CLOSE_HEADER = 'X-Inertia-Modal-Close'
 
 // Holds back the answer to a visit until a modal has animated out. It does not leave the browser.

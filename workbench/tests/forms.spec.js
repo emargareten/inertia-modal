@@ -117,6 +117,23 @@ test('a comment is added to the open task', async ({ page }) => {
   await expect(taskPanel(page).getByLabel('Comment')).toHaveValue('')
 })
 
+test('the server closes the modal of a task that is deleted', async ({ page }) => {
+  await page.goto('/tasks')
+  await openTask(page, 'Open the doors')
+  await waitForDeferredProps(page)
+  await taskPanel(page).getByRole('button', { name: 'Delete' }).click()
+
+  await expect(page.getByRole('status')).toHaveText('Task deleted')
+  await expect(taskPanel(page)).toHaveCount(0)
+  await expect(page).toHaveURL('/tasks')
+  await expect(taskList(page).first()).toBeVisible()
+  await expect(taskList(page).filter({ hasText: 'Open the doors' })).toHaveCount(0)
+
+  // The task is also gone from the browser history.
+  await page.goForward()
+  await expect(page).toHaveURL('/tasks')
+})
+
 test('the server can redirect to a modal over another page', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Lucia Ferri joined the team' })
 

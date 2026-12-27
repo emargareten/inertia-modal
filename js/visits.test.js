@@ -697,6 +697,88 @@ describe('close()', () => {
     }
   })
 
+  describe('from the server', () => {
+    const closing = { header: 'x-inertia-modal-close' }
+
+    beforeEach(() => {
+      server.respond = (request) => request.method === 'DELETE' ? closing : respond(request)
+    })
+
+    test('lets the form finish, and closes the modal', async () => {
+      const opened = tab.position
+      const called = []
+
+      await visit(item, { method: 'put', preserveState: true })
+      server.requests.length = 0
+
+      const mounted = await countMounts(async () => {
+        router.delete(item, {
+          onSuccess: () => called.push(`success at ${relative(tab.url)}`),
+          onFinish: () => called.push('finish'),
+        })
+        await until(() => tab.url === list)
+        await settle()
+      })
+
+      assert.deepEqual(called, ['success at /items/1', 'finish'])
+      assert.deepEqual(server.requests.map(({ method, url }) => `${method} ${relative(url)}`), ['DELETE /items/1', 'GET /items?status=open'])
+      assert.equal(mounted, 0)
+      assert.equal(tab.position, opened - 1)
+      assert.ok(!useModal().vnode.value)
+    })
+
+    test('keeps the page as it is until the modal has closed', async () => {
+      server.respond = (request) => {
+        if (request.method === 'DELETE') {
+          return closing
+        }
+
+        return request.url === list ? UNANSWERED : respond(request)
+      }
+
+      // What is left of earlier responses should not count again.
+      const page = currentPage()
+      const { items } = page.props
+      const called = []
+      const stop = router.on('flash', () => called.push('flash'))
+
+      Object.assign(page, { mergeProps: ['items'], deferredProps: { default: ['stats'] }, flash: { message: 'Saved' } })
+      page.props.errors = { name: 'Required' }
+
+      router.delete(item, { only: ['items'], onSuccess: () => called.push('success'), onError: () => called.push('error') })
+      await until(() => server.requests.length > 1)
+      await settle()
+      stop()
+
+      assert.deepEqual(called, ['success'])
+      assert.equal(server.requests.length, 2)
+      assert.equal(useModal().show.value, false)
+      assert.equal(tab.url, item)
+      assert.deepEqual(currentPage().props.items, items)
+    })
+
+    test('works together with a callback that closes the modal', async () => {
+      for (const callback of [() => useModal().close(), () => useModal().leave()]) {
+        await visit(item)
+        server.requests.length = 0
+        router.delete(item, { onSuccess: callback })
+        await until(() => tab.url === list)
+        await settle()
+
+        assert.deepEqual(server.requests.map(({ method }) => method), ['DELETE', 'GET'])
+      }
+    })
+
+    test('returns to the modal beneath', async () => {
+      await visit(task, { headers: returnHere })
+      router.delete(task)
+      await until(() => tab.url === item)
+      await settle()
+
+      assert.equal(useModal().show.value, true)
+    })
+  })
+
   test('going back during the animation goes on', async () => {
     await startClosing()
     tab.go(-1)

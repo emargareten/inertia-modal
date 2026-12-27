@@ -122,7 +122,7 @@ Look out for `->missing('modal')` in tests: it now always passes. Change it to `
 
 The browser now decides where a modal closes to, so `modal.redirectURL` and `modal.redirectStack` are gone. Remove tests that check them, or use `->assertModal(baseUrl: '/users')` if they were about the base URL. To always close a modal to its base URL, use [`forceBase()`](README.md#always-closing-to-the-base-url).
 
-Your controllers can still read that URL from the `X-Inertia-Modal-Redirect` header, such as [after deleting something](README.md#deleting-what-a-modal-shows), but only while a modal is open, and no longer in a `GET` request. Setting the header on a visit no longer changes where the modal closes to.
+Your controllers can still read that URL from the `X-Inertia-Modal-Redirect` header, but only while a modal is open, and no longer in a `GET` request. To close a modal after deleting something, use [`Modal::close()`](README.md#closing-a-modal-from-the-server). Setting the header on a visit no longer changes where the modal closes to.
 
 In controllers, `->baseURL()` is now written `->baseUrl()`. The old spelling still works, since PHP ignores the case of method names.
 

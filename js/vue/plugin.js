@@ -6,7 +6,7 @@ import { setResolver } from '../core/resolver.js'
 import { followVisits } from '../core/visits.js'
 import { Modals } from './Modals.js'
 import { dropTeleportedModal } from './teleport.js'
-import { provideServerModal, startWith } from './useModal.js'
+import { controller, provideServerModal, startWith } from './useModal.js'
 import { provideServerPageUrl } from './usePageUrl.js'
 
 const MODALS = Symbol('inertia-modal')
@@ -85,6 +85,7 @@ export const modal = {
       http,
       page: currentPage,
       onModalChange: (callback) => watch(() => page.props?._modal, callback),
+      closeModal: controller.close,
     })
   },
 }
