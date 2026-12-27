@@ -26,7 +26,7 @@ Two methods have a replacement. The old ones still work, but go away in v6:
 
 When a modal URL is opened directly, v5 shows the modal first, and the browser then loads the page behind it. Modals also no longer render in your layout.
 
-Coming from v3? The page behind a modal now [keeps its state](README.md#staying-up-to-date) when the modal opens and closes, and a closed modal no longer stays in the browser history. See [v4.0.0](CHANGELOG.md#v400---2026-12-21) for its other breaking changes.
+Coming from v3? The page behind a modal now [keeps its state](README.md#keeping-it-up-to-date) when the modal opens and closes, and a closed modal no longer stays in the browser history. See [v4.0.0](CHANGELOG.md#v400---2026-12-21) for its other breaking changes.
 
 ### 1. Update the package
 
@@ -104,8 +104,8 @@ Check what your modals used from the layout:
 - **Providers**, such as the settings of a component library, or anything from `provide()` or a React context: move them into a component of their own, use that in your layout, and pass it as the [`wrapper`](README.md#using-your-layouts-providers) in your setup:
 
   ```js
-  app.use(modal, { wrapper: AppProviders }) // Vue
-  setupModal(app, { wrapper: AppProviders }) // React
+  app.use(modal, { wrapper: Providers }) // Vue
+  setupModal(app, { wrapper: Providers }) // React
   ```
 
 - **A `<Teleport>` or portal** to an element of the layout: give it a target outside the layout, such as `body`.
@@ -128,9 +128,9 @@ Check what your modals used from the layout:
 
 Look out for `->missing('modal')` in tests: it now always passes. Change it to `->missing('_modal')`.
 
-The browser now decides where a modal closes to, so `modal.redirectURL` and `modal.redirectStack` are gone. Remove tests that check them, or use `->assertModal(baseUrl: '/users')` if they were about the base URL. To always close a modal to its base URL, use [`refreshPage(base: true)`](README.md#always-showing-the-base-page).
+The browser now decides where a modal closes to, so `modal.redirectURL` and `modal.redirectStack` are gone. Remove tests that check them, or use `->assertModal(baseUrl: '/users')` if they were about the base URL. To always close a modal to its base URL, use [`refreshPage(base: true)`](README.md#advanced).
 
-Your controllers can still read that URL from the `X-Inertia-Modal-Redirect` header, but only while a modal is open, and no longer in a `GET` request. To close a modal after deleting something, use [`Modal::close()`](README.md#closing-a-modal-from-the-server). Setting the header on a visit no longer changes where the modal closes to.
+Your controllers can still read that URL from the `X-Inertia-Modal-Redirect` header, but only while a modal is open, and no longer in a `GET` request. To close a modal after deleting something, use [`Modal::close()`](README.md#deleting-what-the-modal-shows). Setting the header on a visit no longer changes where the modal closes to.
 
 In controllers, `->baseURL()` is now written `->baseUrl()`. The old spelling still works, since PHP ignores the case of method names.
 
@@ -169,7 +169,7 @@ The first response now only has the modal, and not the page behind it:
 
 - After a refresh, the modal keeps the page that was behind it, instead of going back to its base URL. Check the pages that your modals open over:
   - A page that visits its own URL when it mounts, such as with `router.get()`, closes the modal. Use `router.reload({ only: ['users'], data: { ... } })` instead, with the names of the page's props.
-  - A page that reads its filters from the address bar when it mounts finds the URL of the modal there. Pass them to the page as props instead, or read them from [`usePageUrl()`](README.md#its-own-url).
+  - A page that reads its filters from the address bar when it mounts finds the URL of the modal there. Pass them to the page as props instead, or read them from [`usePageUrl()`](README.md#getting-its-url).
 - When the base URL redirects, the modal stays open over the page that it leads to.
 - When the modal and the page both set a title with `<Head>`, the browser shows the one of the page.
 
