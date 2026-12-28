@@ -1,5 +1,5 @@
 import { Head, useForm } from '@inertiajs/react'
-import { modalData, useModal } from 'inertia-modal/react'
+import { useModal } from 'inertia-modal/react'
 import ModalDialog from '../../Components/ModalDialog.jsx'
 
 export default function Create() {
@@ -8,7 +8,7 @@ export default function Create() {
 
   const save = (event) => {
     event.preventDefault()
-    form.post('/people', { only: [modalData()], onSuccess: close })
+    form.post('/people', { only: ['_modal.props'], onSuccess: close })
   }
 
   return (

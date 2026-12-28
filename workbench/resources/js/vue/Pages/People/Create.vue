@@ -1,12 +1,12 @@
 <script setup>
 import { Head, useForm } from '@inertiajs/vue3'
-import { modalData, useModal } from 'inertia-modal/vue'
+import { useModal } from 'inertia-modal/vue'
 import ModalDialog from '../../Components/ModalDialog.vue'
 
 const { close } = useModal()
 const form = useForm({ name: '', role: '' })
 
-const save = () => form.post('/people', { only: [modalData()], onSuccess: close })
+const save = () => form.post('/people', { only: ['_modal.props'], onSuccess: close })
 </script>
 
 <template>

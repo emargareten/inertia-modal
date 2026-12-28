@@ -1,5 +1,5 @@
 import { Deferred, Head, Link, router, useForm } from '@inertiajs/react'
-import { modalData, useModal } from 'inertia-modal/react'
+import { useModal } from 'inertia-modal/react'
 import { useEffect } from 'react'
 import { updateTaskInList } from '../../../updateTaskInList.js'
 import SidePanel from '../../Components/SidePanel.jsx'
@@ -41,7 +41,7 @@ export default function Show({ task, comments }) {
 
     router.put(`/tasks/${task.id}`, { ...task, done }, {
       // Loads the task in the modal and the counts of the page behind it in one visit.
-      only: [modalData('task'), 'stats'],
+      only: ['_modal.props.task', 'stats'],
       onSuccess: () => updateTaskInList(router, task.id, { done }),
     })
   }
@@ -52,7 +52,7 @@ export default function Show({ task, comments }) {
     event.preventDefault()
 
     comment.post(`/tasks/${task.id}/comments`, {
-      only: [modalData('comments')],
+      only: ['_modal.props.comments'],
       onSuccess: () => comment.reset(),
     })
   }
@@ -78,7 +78,7 @@ export default function Show({ task, comments }) {
         {task.description && <p className="mt-4 text-sm leading-relaxed whitespace-pre-line">{task.description}</p>}
 
         <h3 className="mt-8 text-sm font-medium">Comments</h3>
-        <Deferred data={modalData('comments')} fallback={<p className="mt-3 text-sm text-tile-500">Loading comments…</p>}>
+        <Deferred data="_modal.props.comments" fallback={<p className="mt-3 text-sm text-tile-500">Loading comments…</p>}>
           {() => <Comments comments={comments} />}
         </Deferred>
 

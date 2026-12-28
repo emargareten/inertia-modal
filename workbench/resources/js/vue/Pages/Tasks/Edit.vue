@@ -1,6 +1,6 @@
 <script setup>
 import { Head, router, useForm } from '@inertiajs/vue3'
-import { modalData, useModal } from 'inertia-modal/vue'
+import { useModal } from 'inertia-modal/vue'
 import { updateTaskInList } from '../../../updateTaskInList.js'
 import ModalDialog from '../../Components/ModalDialog.vue'
 import TaskFields from '../../Components/TaskFields.vue'
@@ -17,7 +17,7 @@ const form = useForm({
 
 const save = () => form.put(`/tasks/${props.task.id}`, {
   // Keeps the modal mounted, so that it can animate out.
-  only: [modalData('task')],
+  only: ['_modal.props.task'],
   onSuccess: () => {
     updateTaskInList(router, props.task.id, {
       title: form.title,

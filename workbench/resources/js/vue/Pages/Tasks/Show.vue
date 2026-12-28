@@ -1,6 +1,5 @@
 <script setup>
 import { Deferred, Head, Link, router, useForm } from '@inertiajs/vue3'
-import { modalData } from 'inertia-modal/vue'
 import { watchEffect } from 'vue'
 import { updateTaskInList } from '../../../updateTaskInList.js'
 import SidePanel from '../../Components/SidePanel.vue'
@@ -19,7 +18,7 @@ const toggle = () => {
 
   router.put(`/tasks/${props.task.id}`, { ...props.task, done }, {
     // Loads the task in the modal and the counts of the page behind it in one visit.
-    only: [modalData('task'), 'stats'],
+    only: ['_modal.props.task', 'stats'],
     onSuccess: () => updateTaskInList(router, props.task.id, { done }),
   })
 }
@@ -29,7 +28,7 @@ const remove = () => router.delete(`/tasks/${props.task.id}`)
 const comment = useForm({ body: '' })
 
 const send = () => comment.post(`/tasks/${props.task.id}/comments`, {
-  only: [modalData('comments')],
+  only: ['_modal.props.comments'],
   onSuccess: () => comment.reset(),
 })
 </script>
@@ -55,7 +54,7 @@ const send = () => comment.post(`/tasks/${props.task.id}/comments`, {
     <p v-if="task.description" class="mt-4 text-sm leading-relaxed whitespace-pre-line">{{ task.description }}</p>
 
     <h3 class="mt-8 text-sm font-medium">Comments</h3>
-    <Deferred :data="modalData('comments')">
+    <Deferred data="_modal.props.comments">
       <template #fallback>
         <p class="mt-3 text-sm text-tile-500">Loading comments…</p>
       </template>
