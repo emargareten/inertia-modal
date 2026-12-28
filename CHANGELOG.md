@@ -4,6 +4,10 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v5.2.1...HEAD)
 
+### Deprecated
+
+- `modalData()`, which goes away in v6. Write the full name instead, such as `'_modal.props.stats'` for `modalData('stats')` and `'_modal.props'` for `modalData()`.
+
 ## [v5.2.1](https://github.com/emargareten/inertia-modal/compare/v5.2.0...v5.2.1) - 2026-12-27
 
 ### Fixed

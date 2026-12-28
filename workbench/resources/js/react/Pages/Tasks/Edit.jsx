@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react'
-import { modalData, useModal } from 'inertia-modal/react'
+import { useModal } from 'inertia-modal/react'
 import { updateTaskInList } from '../../../updateTaskInList.js'
 import ModalDialog from '../../Components/ModalDialog.jsx'
 import TaskFields from '../../Components/TaskFields.jsx'
@@ -18,7 +18,7 @@ export default function Edit({ task, people }) {
 
     form.put(`/tasks/${task.id}`, {
       // Keeps the modal mounted, so that it can animate out.
-      only: [modalData('task')],
+      only: ['_modal.props.task'],
       onSuccess: () => {
         updateTaskInList(router, task.id, {
           title: form.data.title,

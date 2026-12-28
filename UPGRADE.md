@@ -118,8 +118,8 @@ Check what your modals used from the layout:
 | Modal components | `redirect()` of `useModal()` | `leave()` |
 | Controllers | `->refreshBackdrop()` | `->refreshPage()` |
 | Partial visits | `only: ['modal']` | `only: ['_modal']` |
-| | `only: ['modal.props']` | `only: [modalData()]` |
-| | `only: ['modal.props.stats']` | `only: [modalData('stats')]` |
+| | `only: ['modal.props']` | `only: ['_modal.props']` |
+| | `only: ['modal.props.stats']` | `only: ['_modal.props.stats']` |
 | Page props | `page.props.modal` | `page.props._modal` |
 | Tests | `->where('modal.props.user.id', 1)` | `->where('_modal.props.user.id', 1)` |
 | | `->assertModal(baseURL: '/users')` | `->assertModal(baseUrl: '/users')` |
@@ -182,12 +182,12 @@ The first response now only has the modal, and not the page behind it:
 
 - They load from the URL of that page, through its own route and middleware, instead of through the modal.
 - A filter no longer shows up in the URL of the modal, unless that URL already has the same parameter. To clear a filter, send an empty value instead of `undefined`.
-- `router.reload()` with `except` only loads the side that you name a prop of. For example, `except: [modalData('stats')]` loads the other props of the modal, but no longer the page behind it.
+- `router.reload()` with `except` only loads the side that you name a prop of. For example, `except: ['_modal.props.stats']` loads the other props of the modal, but no longer the page behind it.
 - When a form names props of both the modal and the page, `onSuccess` runs before the ones of the page are there. If your code needs them, load them yourself:
 
   ```js
   form.put(url, {
-    only: [modalData()],
+    only: ['_modal.props'],
     onSuccess: () => router.reload({ only: ['users'], onSuccess: showTotal }),
   })
   ```

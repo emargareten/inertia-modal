@@ -211,18 +211,18 @@ Redirect back to the modal in your controller, such as with `back()`, and close 
 
 ```js
 import { useForm } from '@inertiajs/vue3'
-import { modalData, useModal } from 'inertia-modal/vue'
+import { useModal } from 'inertia-modal/vue'
 
 const { close } = useModal()
 const form = useForm({ name: '' })
 
 const submit = () => form.post('/users', {
-  only: [modalData()],
+  only: ['_modal.props'],
   onSuccess: close,
 })
 ```
 
-With `only: [modalData()]`, the same modal stays on the screen until it closes. Without it, the redirect opens the modal again from scratch. If you need shared props as well, name them too: `only: [modalData(), 'notifications']`.
+With `only: ['_modal.props']`, the same modal stays on the screen until it closes. Without it, or with `['_modal']`, the redirect opens the modal again from scratch. If you need shared props as well, name them too: `only: ['_modal.props', 'notifications']`.
 
 When validation fails, the modal stays open and the form gets the errors. Data from `Inertia::flash()` always arrives as well.
 
@@ -256,17 +256,17 @@ return Inertia::modal('Users/Show', [
 ])->baseUrl('/users');
 ```
 
-In `only`, `except` and components such as `<Deferred>`, wrap the names of modal props in `modalData()`:
+In `only`, `except` and components such as `<Deferred>`, the names of modal props start with `_modal.props`:
 
 ```vue
-<Deferred :data="modalData('stats')">
+<Deferred data="_modal.props.stats">
   <template #fallback>Loading…</template>
   <Stats :stats="stats" />
 </Deferred>
 ```
 
 ```js
-router.reload({ only: [modalData('stats')] })
+router.reload({ only: ['_modal.props.stats'] })
 ```
 
 A modal keeps its state when it reloads, such as the input of a form.
@@ -478,8 +478,8 @@ The filter stays out of the address bar, unless the URL of the modal has the sam
 A visit can name props of both, which then load in separate requests. Its callbacks, such as `onSuccess`, belong to the request of the modal, so the props of the page may arrive later:
 
 ```js
-router.reload({ only: [modalData('stats'), 'users'] }) // side by side
-form.put(url, { only: [modalData(), 'users'] }) // the users load after the form succeeds
+router.reload({ only: ['_modal.props.stats', 'users'] }) // side by side
+form.put(url, { only: ['_modal.props', 'users'] }) // the users load after the form succeeds
 ```
 
 To load everything but the modal, use `router.reload({ except: ['_modal'] })`.
@@ -528,9 +528,7 @@ With [server-side rendering](https://inertiajs.com/server-side-rendering), the s
 <details>
 <summary>Names and shared props</summary>
 
-The modal is a prop of the page with the name `_modal`, so `modalData('stats')` gives `'_modal.props.stats'`. It also takes a list of names. Without a name, it stands for all props of the modal.
-
-- Don't name a page prop or a shared prop `_modal`.
+- Don't name a page prop or a shared prop `_modal`. The modal itself is the prop with that name.
 - Don't name a modal prop `key`, or `ref` in Vue. These don't arrive in the component.
 
 Responses of modals include your shared props. Share expensive ones that rarely change with Inertia's `shareOnce()`, so that the browser keeps them:
