@@ -2,9 +2,9 @@ name: run-tests
 
 on:
   push:
-    branches: [master]
+    branches: ["*.x"]
   pull_request:
-    branches: [master]
+    branches: ["*.x"]
   # The package relies on internals of Inertia and Laravel, which a new release may change
   # while nothing changes here.
   schedule:
