@@ -15,7 +15,7 @@ const item = `${origin}/items/1`
 const task = `${origin}/tasks/5`
 const comment = `${origin}/comments/9`
 
-// Modals only close to this one with `forceBase()`, since they open from a page.
+// Modals only close to this one with `refreshPage(base: true)`, since they open from a page.
 const base = `${origin}/base`
 
 const returnHere = { 'X-Inertia-Modal-Return': 'true' }
@@ -216,14 +216,14 @@ test('what a modal sends tells the server where the modal closes to', async () =
 })
 
 test('what a modal sends has a base URL that a header can hold, at the address of the browser', async () => {
-  server.respond = (request) => modalPage(request, {
-    props: { errors: {}, _modal: { component: 'Dialog', baseUrl: 'http://internal.test/פריטים?status=open#top', forceBase: true, props: {} } },
-  })
+  server.respond = (request) => request.url === item ? modalPage(request, {
+    props: { errors: {}, _modal: { component: 'Dialog', baseUrl: 'http://internal.test/פריטים?status=open#top', refreshPage: 'base', props: {} } },
+  }) : listPage(request.url)
   await visit(item)
   await visit(item, { method: 'delete' })
 
   assert.equal(
-    server.requests.at(-1).headers['x-inertia-modal-redirect'],
+    server.requests.findLast(({ method }) => method === 'DELETE').headers['x-inertia-modal-redirect'],
     `${origin}/${encodeURIComponent('פריטים')}?status=open`,
   )
 })
@@ -314,15 +314,10 @@ test('closing can keep the modal in the history', async () => {
 test('a modal that was not opened from its close URL is replaced', async () => {
   const other = `${origin}/other`
 
-  server.respond = (request) => {
-    const page = modalPage(request)
-    Object.assign(page.props._modal, { baseUrl: other, forceBase: true })
-
-    return page
-  }
+  server.respond = (request) => request.url === item ? modalPage(request, {
+    props: { errors: {}, _modal: { component: 'Dialog', baseUrl: other, refreshPage: 'base', props: {} } },
+  }) : listPage(request.url)
   await visit(item)
-
-  server.respond = (request) => listPage(request.url)
   await close()
 
   assert.deepEqual(tab.urls, [home, list, other])
@@ -1432,7 +1427,7 @@ test('closing leads to the page behind the modal with the data it was loaded wit
 
 test('a modal that replaces another one with a part of the props does not mix with it', async () => {
   server.respond = (request) => modalPage(request, {
-    props: { errors: {}, _modal: { component: 'Dialog', baseUrl: base, forceBase: true, props: { a: 1, user: { id: 1, name: 'Ann' } } } },
+    props: { errors: {}, _modal: { component: 'Dialog', baseUrl: base, props: { a: 1, user: { id: 1, name: 'Ann' } } } },
   })
   await visit(item)
 
@@ -1444,8 +1439,7 @@ test('a modal that replaces another one with a part of the props does not mix wi
   const { _modal: modal } = currentPage().props
   assert.equal(modal.component, 'Task')
   assert.deepEqual(modal.props, { user: { id: 2 } })
-  assert.equal(modal.forceBase, undefined)
-  assert.deepEqual(modal.closeURLs, [base])
+  assert.deepEqual(modal.closeURLs, [list])
 })
 
 test('modals that were prefetched with a part of their props do not mix with the one on the screen', async () => {
@@ -1513,19 +1507,21 @@ test('a filter of the page behind a modal is kept by another modal that replaces
   assert.equal(server.requests.at(-1).url, filtered)
 })
 
-test('a modal that always closes to its base URL keeps doing so after a filter', async () => {
-  server.respond = (request) => request.headers['x-inertia-partial-data']
-    ? partOfList(request)
-    : modalPage(request, {
-      props: { errors: {}, _modal: { component: 'Dialog', baseUrl: list, forceBase: true, props: {} } },
-    })
+test('a modal closes to its base page as that is now, such as with a filter', async () => {
+  server.respond = (request) => request.url === item ? modalPage(request, {
+    props: { errors: {}, _modal: { component: 'Dialog', baseUrl: base, refreshPage: 'base', props: {} } },
+  }) : listPage(request.url)
   await visit(item)
+  await reload()
+  assert.deepEqual(currentPage().props._modal.closeURLs, [base])
+
+  server.respond = partOfList
   await reload({ only: ['items'], data: { search: 'ann' } })
 
-  server.respond = () => listPage()
+  server.respond = (request) => listPage(request.url)
   await close()
 
-  assert.equal(server.requests.at(-1).url, list)
+  assert.equal(tab.url, `${base}?search=ann`)
 })
 
 test('a modal that opens with only some of its props closes like any other', async () => {
@@ -1538,48 +1534,16 @@ test('a modal that opens with only some of its props closes like any other', asy
   assert.ok(!currentPage().props._modal)
 })
 
-test('a modal closes to its base URL when a partial reload brings `forceBase()`', async () => {
-  await visit(item)
-  assert.deepEqual(currentPage().props._modal.closeURLs, [list])
-
-  server.respond = (request) => request.url === base ? listPage(base) : partialModalPage(request, {
-    props: { errors: {}, _modal: { component: 'Dialog', baseUrl: base, forceBase: true, props: { item: 'fresh' } } },
-  })
-  await reload({ only: ['_modal.props.item'] })
-  assert.equal(currentPage().props._modal.props.item, 'fresh')
-
-  await close()
-  assert.equal(tab.url, base)
-})
-
-test('a modal closes when it opened by closing another one to a base URL that redirects', async () => {
-  server.respond = (request) => request.url === list ? listPage() : modalPage(request, {
-    props: { errors: {}, _modal: { component: 'Dialog', baseUrl: base, forceBase: true, props: {} } },
-  })
+test('a modal closes when it opened by closing another one to a page that redirects', async () => {
   await visit(item)
 
-  server.respond = (request) => request.url === list ? listPage() : modalPage(request, {
-    props: { errors: {}, _modal: { component: 'Dialog', baseUrl: list, props: {} } },
-    url: relative(task),
-  })
+  server.respond = (request) => request.url === base ? listPage(base) : modalPage(request, { url: relative(task) })
   await close()
   assert.equal(tab.url, task)
 
   await close()
-  assert.equal(tab.url, list)
+  assert.equal(tab.url, base)
   assert.ok(!currentPage().props._modal)
-})
-
-test('a modal that always closes to its base URL does so from a page at the same path', async () => {
-  const base = `${origin}/items`
-
-  server.respond = (request) => request.url === base ? listPage(base) : modalPage(request, {
-    props: { errors: {}, _modal: { component: 'Dialog', baseUrl: base, forceBase: true, props: {} } },
-  })
-  await visit(item)
-
-  assert.equal(await countMounts(close), 1)
-  assert.equal(server.requests.at(-1).url, base)
 })
 
 test('big integers arrive in a modal, and in the page while a modal is open', async () => {

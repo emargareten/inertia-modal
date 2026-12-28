@@ -1,4 +1,4 @@
-import { backdropURL } from './backdrop.js'
+import { backdropURL, showsBase } from './backdrop.js'
 import { closeURLs, nextCloseURLs } from './closeURLs.js'
 import { newKey } from './modalKey.js'
 import { readStored, store } from './storage.js'
@@ -97,14 +97,9 @@ export const restoreModal = (page) => {
   const { closeURLs: urls, backdropURL, openedOver, isOther } = remembered
 
   // This modal always shows its base page, while it did not open yet, or that page failed.
-  if (modal.forceBase && modal.refreshPage && (isOther || !isSamePath(backdropURL, modal.baseUrl))) {
+  if (showsBase(modal) && (isOther || !isSamePath(backdropURL, modal.baseUrl))) {
     return
   }
 
-  page.props._modal = {
-    ...modal,
-    ...(!modal.forceBase && { closeURLs: urls }),
-    backdropURL,
-    openedOver,
-  }
+  page.props._modal = { ...modal, closeURLs: urls, backdropURL, openedOver }
 }

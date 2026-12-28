@@ -3,22 +3,20 @@ import { isSamePath, isSameURL, onThisOrigin } from './url.js'
 
 /**
  * Where the modal and the modals beneath it close to, nearest first. The last one is the page
- * beneath every modal. A modal that was opened directly, or always closes to its base URL, only
- * has that one.
+ * beneath every modal. A modal that was opened directly, or with its base page, only has that one.
  */
 export const closeURLs = ({ baseUrl, closeURLs: urls }) => urls?.length > 0 ? urls : [baseUrl]
 
 /**
  * The URL that the modal closes to. A modal that closes to the page it opened over closes
  * to that page as it is now, which may have been loaded with other data while the modal
- * was open, such as a filter. Other close URLs, such as a previous modal or the base URL of
- * `forceBase()`, stay as they are.
+ * was open, such as a filter. Other close URLs, such as a previous modal, stay as they are.
  */
 export const closeURL = (modal) => {
   const [url] = closeURLs(modal)
-  const { backdropURL, openedOver, forceBase } = modal
+  const { backdropURL, openedOver } = modal
 
-  return backdropURL && openedOver && !forceBase && isSameURL(url, openedOver)
+  return backdropURL && openedOver && isSameURL(url, openedOver)
     ? new URL(backdropURL, window.location.href).href
     : url
 }

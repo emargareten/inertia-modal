@@ -6,7 +6,7 @@ import { origin, server, tab } from './testing/browser.js'
 // loads, so it comes after the fake one.
 const { createInertiaApp, Deferred, router, usePage } = await import('@inertiajs/react')
 const { createElement: h, memo, Suspense, use, useEffect, useState, useSyncExternalStore } = await import('react')
-const { modalData, setupModal, useModal } = await import('./react/index.js')
+const { setupModal, useModal } = await import('./react/index.js')
 const { container, root, until } = await import('./testing/reactRenderer.js')
 
 const list = `${origin}/items`
@@ -32,7 +32,7 @@ const loginPage = () => ({
   version: null,
 })
 
-// Modals only close to this one with `forceBase()`, since they open from a page.
+// Modals only close to this one with `refreshPage(base: true)`, since they open from a page.
 const baseUrl = `${origin}/base`
 
 /** Answers like `Emargareten\InertiaModal\Modal`. */
@@ -146,7 +146,7 @@ const Stats = ({ stats }) => {
 
   useInstance('Stats')
 
-  return h('dialog', null, h(Deferred, { data: modalData('stats'), fallback: 'Counting' }, () => `${stats.open} open`))
+  return h('dialog', null, h(Deferred, { data: '_modal.props.stats', fallback: 'Counting' }, () => `${stats.open} open`))
 }
 
 // Lets a test make the layout wait, so that Suspense hides it for a moment.
@@ -441,7 +441,7 @@ test('a modal prop named key that changes keeps the modal mounted', async () => 
   router.visit(settings)
   await until(() => dialog()?.textContent === 'Settings first')
 
-  router.reload({ only: [modalData('key')] })
+  router.reload({ only: ['_modal.props.key'] })
   await until(() => dialog()?.textContent === 'Settings second')
 
   assert.equal(shown.Settings.size, 1)

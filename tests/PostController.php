@@ -50,13 +50,6 @@ class PostController
             ->baseRoute('posts.index');
     }
 
-    public function forceBase(Post $post)
-    {
-        return Inertia::modal('Posts/Show', ['post' => $post])
-            ->baseRoute('posts.index')
-            ->forceBase();
-    }
-
     public function nestedDotProps(Post $post)
     {
         return Inertia::modal('Posts/Show', [

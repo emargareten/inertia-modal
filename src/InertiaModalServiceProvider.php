@@ -32,17 +32,13 @@ class InertiaModalServiceProvider extends ServiceProvider
 
         // Has the modal that a redirect leads to open with its base page behind it, instead of over
         // the page on the screen. The browser sends the same ID again when it follows redirects.
-        $withBasePage = function () {
+        RedirectResponse::macro('withBasePage', function () {
             if (request()->hasSession()) {
                 request()->session()->put(Modal::DIRECT_SESSION_KEY, request()->header('X-Inertia-Modal-Visit'));
             }
 
             return $this;
-        };
-
-        RedirectResponse::macro('withBasePage', $withBasePage);
-        // Its old name, which goes away in v6.
-        RedirectResponse::macro('openDirectly', $withBasePage);
+        });
 
         // The browser loads the page behind a modal by itself, while the user is at the modal. So
         // that page is not the previous URL, which `back()` uses when there is no referer.

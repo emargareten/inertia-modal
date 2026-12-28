@@ -206,19 +206,6 @@ class ModalTest extends TestCase
             ->assertJsonPath('props._modal.props.provided', 'Posts/Show');
     }
 
-    public function test_the_client_is_told_to_always_close_to_the_base_url()
-    {
-        $partial = ['X-Inertia-Partial-Component' => 'Posts/Index', 'X-Inertia-Partial-Data' => '_modal.props.post'];
-
-        foreach ([[], $partial] as $headers) {
-            $this->visitModal('posts.force-base', $headers)
-                ->assertJsonPath('props._modal.baseUrl', route('posts.index'))
-                ->assertJsonPath('props._modal.forceBase', true);
-        }
-
-        $this->visitModal('posts.show')->assertJsonMissingPath('props._modal.forceBase');
-    }
-
     public function test_props_can_come_from_a_class()
     {
         $props = new class implements ProvidesInertiaProperties
@@ -254,20 +241,8 @@ class ModalTest extends TestCase
             ->baseRoute('posts.index')
             ->refreshPage($refresh === 'yes', base: true));
 
-        $this->get('base/yes', ['X-Inertia' => true])
-            ->assertJsonPath('props._modal.refreshPage', true)
-            ->assertJsonPath('props._modal.forceBase', true);
-
-        // The modal still closes to the base page after a part of it loaded again.
-        $this->get('base/yes', [
-            'X-Inertia' => true,
-            'X-Inertia-Partial-Component' => 'Posts/Index',
-            'X-Inertia-Partial-Data' => '_modal.props',
-        ])->assertJsonPath('props._modal.forceBase', true);
-
-        $this->get('base/no', ['X-Inertia' => true])
-            ->assertJsonMissingPath('props._modal.refreshPage')
-            ->assertJsonMissingPath('props._modal.forceBase');
+        $this->get('base/yes', ['X-Inertia' => true])->assertJsonPath('props._modal.refreshPage', 'base');
+        $this->get('base/no', ['X-Inertia' => true])->assertJsonMissingPath('props._modal.refreshPage');
     }
 
     public function test_a_form_leads_back_to_the_modal_after_the_page_behind_it_loaded()
@@ -350,15 +325,6 @@ class ModalTest extends TestCase
     {
         Route::middleware([StartSession::class, Middleware::class])
             ->post('login', fn () => (new RedirectResponse(route('posts.show', [$this->post])))->withBasePage());
-
-        $this->post('login', [], ['X-Inertia' => true, 'X-Inertia-Modal-Visit' => 'login'])->assertRedirect();
-        $this->visitModal('posts.show', ['X-Inertia-Modal-Visit' => 'login'])->assertJsonPath('props._modal.direct', true);
-    }
-
-    public function test_a_redirect_can_still_use_the_old_name()
-    {
-        Route::middleware([StartSession::class, Middleware::class])
-            ->post('login', fn () => redirect()->route('posts.show', [$this->post])->openDirectly());
 
         $this->post('login', [], ['X-Inertia' => true, 'X-Inertia-Modal-Visit' => 'login'])->assertRedirect();
         $this->visitModal('posts.show', ['X-Inertia-Modal-Visit' => 'login'])->assertJsonPath('props._modal.direct', true);

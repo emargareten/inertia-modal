@@ -48,21 +48,16 @@ test('a modal keeps what is behind it when the browser loads it again', () => {
   assert.deepEqual(load('/tasks/5'), remembered)
   assert.deepEqual(load('/tasks/6'), unknown)
 
-  // It always closes to its base URL.
-  assert.deepEqual(load('/tasks/5', { ...fresh, forceBase: true }), {
-    closeURLs: undefined, backdropURL: '/items?filter=done', openedOver: '/items',
-  })
+  // It always shows its base page, which may not have arrived yet.
+  const withBase = { ...fresh, refreshPage: 'base' }
 
-  // Together with `refreshPage()`, it also shows its base page, which may not have arrived yet.
-  const forced = { ...fresh, forceBase: true, refreshPage: true }
-
-  assert.deepEqual(load('/tasks/5', forced), unknown)
-  assert.equal(load('/tasks/5', { ...forced, baseUrl: url('/items') }).backdropURL, '/items?filter=done')
+  assert.deepEqual(load('/tasks/5', withBase), unknown)
+  assert.equal(load('/tasks/5', { ...withBase, baseUrl: url('/items') }).backdropURL, '/items?filter=done')
   assert.deepEqual(load('/tasks/5', { ...fresh, refreshPage: true }), remembered)
 
   // The page behind it is about to make way for the base page.
   open({ ...task, props: { _modal: { ...task.props._modal, refresh: { key: 'task', url: url('/items?filter=new') } } } })
-  assert.equal(load('/tasks/5', { ...forced, baseUrl: url('/items?filter=new') }).backdropURL, url('/items?filter=new'))
+  assert.equal(load('/tasks/5', { ...withBase, baseUrl: url('/items?filter=new') }).backdropURL, url('/items?filter=new'))
   open(task)
 
   // Now a page without a modal, or one that already got these.
@@ -101,7 +96,7 @@ test('a modal that is about to load in full gets its own base page with `refresh
   const next = (page) => {
     rememberNextModal(page, url('/tasks/5'), {})
 
-    return load('/tasks/5', { ...fresh, baseUrl: url('/items?filter=new'), forceBase: true, refreshPage: true }).backdropURL
+    return load('/tasks/5', { ...fresh, baseUrl: url('/items?filter=new'), refreshPage: 'base' }).backdropURL
   }
 
   assert.equal(next({ url: '/items?filter=old', props: {} }), undefined)

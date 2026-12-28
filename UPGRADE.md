@@ -1,5 +1,29 @@
 # Upgrade guide
 
+## From v5 to v6
+
+v6 removes what was deprecated in v5. The replacements work in v5.3 as well, so you can change these before you upgrade:
+
+| Before | Now |
+| --- | --- |
+| `->refreshPage()->forceBase()` | `->refreshPage(base: true)` |
+| `->forceBase()` | `->refreshPage(base: true)`, which also shows the base page behind the modal |
+| `redirect(…)->openDirectly()` | `redirect(…)->withBasePage()` |
+| `modalData('stats')` | `'_modal.props.stats'` |
+| `modalData()` | `'_modal.props'` |
+
+This finds them:
+
+```bash
+grep -rnE "forceBase\(|openDirectly\(|modalData" app resources routes tests
+```
+
+Then update the package:
+
+```bash
+composer require emargareten/inertia-modal:^6.0
+```
+
 ## From v5.1 to v5.2
 
 `close()` now also goes back to the page behind the modal, once the modal has animated out. Your dialogs keep working, and no longer need to call `leave()` after their animation:
@@ -13,14 +37,6 @@
 ```
 
 Only check places that call `close()` to hide a modal, and `leave()` some time after the animation: the modal is now gone by then.
-
-Two methods have a replacement. The old ones still work, but go away in v6:
-
-| Before | Now |
-| --- | --- |
-| `->refreshPage()->forceBase()` | `->refreshPage(base: true)` |
-| `->forceBase()` | `->refreshPage(base: true)`, which also shows the base page behind the modal |
-| `redirect(…)->openDirectly()` | `redirect(…)->withBasePage()` |
 
 ## From v4 to v5
 

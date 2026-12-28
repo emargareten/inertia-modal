@@ -115,6 +115,11 @@ export const leftOutBy = (modal) => modal?.[LEFT_OUT]
 export const isRedirectedDirectly = (modal) => Boolean(modal?.direct && !modal.key)
 
 /**
+ * Whether the modal of a response opens over the page of its base URL, with `refreshPage(base: true)`.
+ */
+export const showsBase = (modal) => modal?.refreshPage === 'base'
+
+/**
  * The URL of the page on the screen, not counting the modal over it. A modal that was opened
  * directly shows over the last of its close URLs.
  */
@@ -159,7 +164,7 @@ export const moveBackdrop = (page, url) => ({
  */
 const refreshFor = (page, { _modal: modal, ...shared }) => {
   const refresh = modal?.refreshPage
-    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseUrl, backdropURL(page)) ? modal.baseUrl : undefined }
+    ? { key: modal.key, url: showsBase(modal) && !isSameURL(modal.baseUrl, backdropURL(page)) ? modal.baseUrl : undefined }
     : page.props._modal?.refresh
 
   return refresh && { ...refresh, shared: [...new Set([...refresh.shared ?? [], ...Object.keys(shared)])] }
@@ -195,7 +200,7 @@ export const applyBackdrop = (currentPage, response, headers = {}) => {
 
     response.props._modal = {
       ...shown,
-      closeURLs: shown.forceBase ? [shown.baseUrl] : urls,
+      closeURLs: showsBase(modal) ? [shown.baseUrl] : urls,
       ...(refresh && { refresh: isAwaited && refresh.url ? { ...refresh, url: shown.baseUrl } : refresh }),
       backdropURL: ownPage ?? backdropURL(currentPage),
       openedOver: ownPage ?? currentModal?.openedOver ?? backdropURL(currentPage),

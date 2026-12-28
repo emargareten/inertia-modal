@@ -222,7 +222,7 @@ for (const [name, from] of [['another page', other], ['the same page with a filt
 
       // Like `refreshPage(base: true)`.
       if (request.url === edit('ann')) {
-        Object.assign(response.props._modal, { forceBase: true, refreshPage: true })
+        response.props._modal.refreshPage = 'base'
       }
 
       return response

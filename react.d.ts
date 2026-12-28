@@ -16,16 +16,6 @@ export interface ModalSetupOptions {
 export function setupModal(app: ReactElement, options?: ModalSetupOptions): ReactElement
 
 /**
- * Get the path of a modal prop, or of several, for partial visits and Inertia's components.
- * Without a name, it stands for all props of the modal.
- *
- * @deprecated Write the full name, such as `'_modal.props.stats'`, or `'_modal.props'` for all props.
- */
-export function modalData(name?: string): string
-/** @deprecated Write the full names, such as `['_modal.props.stats', '_modal.props.history']`. */
-export function modalData(names: string[]): string[]
-
-/**
  * Open a modal without a request, for one that needs nothing from the server. Its route has to
  * exist as well, with the same props, such as for when the user refreshes the page.
  */

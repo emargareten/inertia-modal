@@ -31,11 +31,7 @@ class Modal implements Responsable
 
     protected string $baseUrl;
 
-    protected bool $refreshPage = false;
-
-    protected bool $showBasePage = false;
-
-    protected bool $forceBase = false;
+    protected bool|string $refreshPage = false;
 
     public function __construct(
         protected BackedEnum|UnitEnum|string $component,
@@ -98,20 +94,7 @@ class Modal implements Responsable
      */
     public function refreshPage(bool $refresh = true, bool $base = false): static
     {
-        $this->refreshPage = $refresh;
-        $this->showBasePage = $refresh && $base;
-
-        return $this;
-    }
-
-    /**
-     * Always close the modal to its base URL, instead of the page it was opened from.
-     *
-     * @deprecated Use `refreshPage(base: true)`, which also shows the page of the base URL.
-     */
-    public function forceBase(bool $force = true): static
-    {
-        $this->forceBase = $force;
+        $this->refreshPage = $refresh && $base ? 'base' : $refresh;
 
         return $this;
     }
@@ -233,14 +216,10 @@ class Modal implements Responsable
             'props' => array_diff_key($this->props, $dotted),
         ];
 
-        // The client then always closes the modal to its base URL.
-        if ($this->forceBase || $this->showBasePage) {
-            $modal['forceBase'] = Inertia::always(true);
-        }
-
-        // The client then loads the page behind a new modal, once that is on the screen.
+        // The client then loads the page behind a new modal, once that is on the screen. This is
+        // `base` for the page of the base URL.
         if ($this->refreshPage) {
-            $modal['refreshPage'] = true;
+            $modal['refreshPage'] = $this->refreshPage;
         }
 
         return ['_modal' => $modal, ...Arr::prependKeysWith($dotted, '_modal.props.')];

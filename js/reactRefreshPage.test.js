@@ -50,10 +50,9 @@ server.respond = ({ url, headers }) => ({
   ...page('Show', url, {
     _modal: {
       component: 'Show',
-      refreshPage: true,
+      refreshPage: url.endsWith('/base') ? 'base' : true,
       props: { title: url.replace(origin, '') },
       baseUrl: list,
-      ...(url.endsWith('/forced') && { forceBase: true }),
     },
   }),
 }
@@ -78,8 +77,8 @@ test('the page behind a modal loads again, or makes way for the page of the base
   router.visit(people)
   await shows('<p>people</p>', people)
 
-  router.visit(`${origin}/forced`)
-  await shows('<p>items v3</p><dialog>/forced</dialog>', `${origin}/forced`)
+  router.visit(`${origin}/base`)
+  await shows('<p>items v3</p><dialog>/base</dialog>', `${origin}/base`)
   assert.equal(modalsMounted, 2)
 
   current.leave()

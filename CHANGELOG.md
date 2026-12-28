@@ -4,6 +4,15 @@ All notable changes to `inertia-modal` will be documented in this file.
 
 ## [Unreleased](https://github.com/emargareten/inertia-modal/compare/v5.3.0...HEAD)
 
+Follow the [upgrade guide](UPGRADE.md#from-v5-to-v6) when you come from v5.
+
+### Breaking Changes
+
+- Removed `forceBase()`. Use `refreshPage(base: true)` instead.
+- Removed `openDirectly()`. Use `withBasePage()` instead.
+- Removed `modalData()`. Write the full name instead, such as `'_modal.props.stats'`.
+- A modal with `refreshPage(base: true)` now closes to the base page as it is on the screen, like other modals do. A filter that was set while the modal was open stays.
+
 ## [v5.3.0](https://github.com/emargareten/inertia-modal/compare/v5.2.1...v5.3.0) - 2026-12-28
 
 ### Deprecated

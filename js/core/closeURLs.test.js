@@ -153,5 +153,4 @@ test('a modal closes to the page it opened over as that page is now', () => {
 
   assert.equal(closeURL(modal), 'https://app.test/items?status=done')
   assert.equal(closeURL({ ...modal, closeURLs: [item, list] }), item)
-  assert.equal(closeURL({ ...modal, baseUrl: list, closeURLs: undefined, forceBase: true }), list)
 })

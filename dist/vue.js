@@ -1,16 +1,6 @@
 import { usePage, router, progress, App, http } from '@inertiajs/vue3';
 import { computed, ref, watch, defineAsyncComponent, h, nextTick, getCurrentInstance, inject, provide, defineComponent, onMounted, isVNode, cloneVNode, toRaw } from 'vue';
 
-const path = (name) => name === undefined ? '_modal.props' : `_modal.props.${name}`;
-
-/**
- * Get the path of a modal prop, of several, or of all without a name, as Inertia names them in partial visits and
- * in the `data` of its components, since the modal is a prop of the page behind it.
- *
- * @deprecated Write the full name, such as `'_modal.props.stats'`, or `'_modal.props'` for all props.
- */
-const modalData = (names) => Array.isArray(names) ? names.map(path) : path(names);
-
 // Tells that a visit closes the modal. The server answers with it to have the browser close the modal.
 const CLOSE_HEADER = 'X-Inertia-Modal-Close';
 
@@ -121,22 +111,20 @@ const copyValues = (url, otherURL, name) => {
 
 /**
  * Where the modal and the modals beneath it close to, nearest first. The last one is the page
- * beneath every modal. A modal that was opened directly, or always closes to its base URL, only
- * has that one.
+ * beneath every modal. A modal that was opened directly, or with its base page, only has that one.
  */
 const closeURLs = ({ baseUrl, closeURLs: urls }) => urls?.length > 0 ? urls : [baseUrl];
 
 /**
  * The URL that the modal closes to. A modal that closes to the page it opened over closes
  * to that page as it is now, which may have been loaded with other data while the modal
- * was open, such as a filter. Other close URLs, such as a previous modal or the base URL of
- * `forceBase()`, stay as they are.
+ * was open, such as a filter. Other close URLs, such as a previous modal, stay as they are.
  */
 const closeURL = (modal) => {
   const [url] = closeURLs(modal);
-  const { backdropURL, openedOver, forceBase } = modal;
+  const { backdropURL, openedOver } = modal;
 
-  return backdropURL && openedOver && !forceBase && isSameURL(url, openedOver)
+  return backdropURL && openedOver && isSameURL(url, openedOver)
     ? new URL(backdropURL, window.location.href).href
     : url
 };
@@ -413,6 +401,11 @@ const leftOutBy = (modal) => modal?.[LEFT_OUT];
 const isRedirectedDirectly = (modal) => Boolean(modal?.direct && !modal.key);
 
 /**
+ * Whether the modal of a response opens over the page of its base URL, with `refreshPage(base: true)`.
+ */
+const showsBase = (modal) => modal?.refreshPage === 'base';
+
+/**
  * The URL of the page on the screen, not counting the modal over it. A modal that was opened
  * directly shows over the last of its close URLs.
  */
@@ -457,7 +450,7 @@ const moveBackdrop = (page, url) => ({
  */
 const refreshFor = (page, { _modal: modal, ...shared }) => {
   const refresh = modal?.refreshPage
-    ? { key: modal.key, url: modal.forceBase && !isSameURL(modal.baseUrl, backdropURL(page)) ? modal.baseUrl : undefined }
+    ? { key: modal.key, url: showsBase(modal) && !isSameURL(modal.baseUrl, backdropURL(page)) ? modal.baseUrl : undefined }
     : page.props._modal?.refresh;
 
   return refresh && { ...refresh, shared: [...new Set([...refresh.shared ?? [], ...Object.keys(shared)])] }
@@ -493,7 +486,7 @@ const applyBackdrop = (currentPage, response, headers = {}) => {
 
     response.props._modal = {
       ...shown,
-      closeURLs: shown.forceBase ? [shown.baseUrl] : urls,
+      closeURLs: showsBase(modal) ? [shown.baseUrl] : urls,
       ...(refresh && { refresh: isAwaited && refresh.url ? { ...refresh, url: shown.baseUrl } : refresh }),
       backdropURL: ownPage ?? backdropURL(currentPage),
       openedOver: ownPage ?? currentModal?.openedOver ?? backdropURL(currentPage),
@@ -1067,16 +1060,11 @@ const restoreModal = (page) => {
   const { closeURLs: urls, backdropURL, openedOver, isOther } = remembered;
 
   // This modal always shows its base page, while it did not open yet, or that page failed.
-  if (modal.forceBase && modal.refreshPage && (isOther || !isSamePath(backdropURL, modal.baseUrl))) {
+  if (showsBase(modal) && (isOther || !isSamePath(backdropURL, modal.baseUrl))) {
     return
   }
 
-  page.props._modal = {
-    ...modal,
-    ...(!modal.forceBase && { closeURLs: urls }),
-    backdropURL,
-    openedOver,
-  };
+  page.props._modal = { ...modal, closeURLs: urls, backdropURL, openedOver };
 };
 
 const reviveBigInteger = (key, value) => typeof value?.$bigint === 'string' ? BigInt(value.$bigint) : value;
@@ -3392,4 +3380,4 @@ const modal = {
   },
 };
 
-export { modal, modalData, openModal, useModal, usePageUrl };
+export { modal, openModal, useModal, usePageUrl };
